@@ -75,7 +75,9 @@ create table charges (
   unit_price integer not null,
   amount integer not null,
   created_at integer not null,
-  created_by integer references users(id)
+  created_by integer references users(id),
+  voided_at integer,
+  voided_by integer references users(id)
 );
 create table payments (
   id integer primary key,

@@ -99,3 +99,23 @@ describe('stays', () => {
     expect(() => extendStay(db, desk, s.id, 0, T0)).toThrow('Extension must be a whole number of hours')
   })
 })
+
+describe('quote and list', () => {
+  test('quoteForRoom uses the room type rates', async () => {
+    const { quoteForRoom } = await import('../../src/main/domain/stays')
+    const { db, room } = setup()
+    expect(quoteForRoom(db, room('10'), 'day', 1).basePrice).toBe(130000)
+    expect(() => quoteForRoom(db, room('5'), 'short', 3)).toThrow('Rate not set for this room type')
+  })
+
+  test('listStays returns stays overlapping a range with room and guest', async () => {
+    const { listStays } = await import('../../src/main/domain/stays')
+    const { db, desk, guestId, room } = setup()
+    createStay(db, desk, { guestId, roomId: room('2'), stayType: 'short', startAt: T0, length: 3 })
+    createStay(db, desk, { guestId, roomId: room('3'), stayType: 'short', startAt: T0 + 48 * H, length: 3 })
+    const rows = listStays(db, { from: T0 - H, to: T0 + 24 * H })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ room: '2', guest: 'Juan Dela Cruz', status: 'booked' })
+    expect(listStays(db, { from: T0 - H, to: T0 + 72 * H, status: 'cancelled' })).toHaveLength(0)
+  })
+})

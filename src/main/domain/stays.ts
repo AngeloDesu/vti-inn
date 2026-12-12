@@ -106,3 +106,23 @@ export function extendStay(db: Db, user: User, stayId: number, hours: number, no
     return getStay(db, s.id)
   })()
 }
+
+export function quoteForRoom(db: Db, roomId: number, stayType: StayType, length: number): ReturnType<typeof quoteStay> {
+  const rates = db
+    .prepare('select t.rate_3h, t.rate_day, t.rate_extension_hour from rooms r join room_types t on t.id = r.room_type_id where r.id = ?')
+    .get(roomId) as Rates | undefined
+  if (!rates) throw new Error('Room not found')
+  return quoteStay(rates, stayType, length)
+}
+
+export type StayListRow = Stay & { room: string; room_type: string; guest: string; phone: string | null }
+
+/** Stays overlapping [from, to), newest first. */
+export const listStays = (db: Db, f: { from: number; to: number; status?: StayStatus }): StayListRow[] =>
+  db
+    .prepare(
+      `select s.*, r.number room, t.name room_type, g.full_name guest, g.phone from stays s
+       join rooms r on r.id = s.room_id join room_types t on t.id = r.room_type_id join guests g on g.id = s.guest_id
+       where s.start_at < ? and s.end_at > ? and (? is null or s.status = ?) order by s.start_at desc limit 500`
+    )
+    .all(f.to, f.from, f.status ?? null, f.status ?? null) as StayListRow[]

@@ -2,6 +2,8 @@ import type { Db } from '../db/open'
 import { HOUR_MS } from './pricing'
 
 const LIVE = "('booked','checked_in','checked_out')"
+/** Money counts as earned only once the guest has arrived. */
+const EARNED = "('checked_in','checked_out')"
 const pad = (n: number): string => String(n).padStart(2, '0')
 
 /** Local-time bucket key: YYYY-MM-DD or YYYY-MM. */
@@ -92,14 +94,14 @@ export function revenue(
   }
   const stays = db
     .prepare(
-      `select start_at, base_price from stays where status in ${LIVE} and start_at >= ? and start_at < ?`
+      `select start_at, base_price from stays where status in ${EARNED} and start_at >= ? and start_at < ?`
     )
     .all(fromMs, toMs) as { start_at: number; base_price: number }[]
   for (const s of stays) add(s.start_at, 'rooms', s.base_price)
   const charges = db
     .prepare(
       `select c.kind, c.amount, c.created_at from charges c join stays s on s.id = c.stay_id
-       where c.voided_at is null and s.status in ${LIVE} and c.created_at >= ? and c.created_at < ?`
+       where c.voided_at is null and s.status in ${EARNED} and c.created_at >= ? and c.created_at < ?`
     )
     .all(fromMs, toMs) as { kind: string; amount: number; created_at: number }[]
   const field = {
@@ -133,9 +135,9 @@ export const topMenuItems = (
 ): { item: string; qty: number; amount: number }[] =>
   db
     .prepare(
-      `select description item, sum(qty) qty, sum(amount) amount from charges
-       where kind = 'food' and voided_at is null and created_at >= ? and created_at < ?
-       group by description order by qty desc, amount desc limit ?`
+      `select c.description item, sum(c.qty) qty, sum(c.amount) amount from charges c join stays s on s.id = c.stay_id
+       where c.kind = 'food' and c.voided_at is null and s.status in ${EARNED} and c.created_at >= ? and c.created_at < ?
+       group by c.description order by qty desc, amount desc limit ?`
     )
     .all(fromMs, toMs, limit) as { item: string; qty: number; amount: number }[]
 

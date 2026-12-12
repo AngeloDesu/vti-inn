@@ -12,7 +12,7 @@ import {
   type Role,
   type User
 } from './domain/auth'
-import { backupNow, listBackups, restoreFrom } from './domain/backup'
+import { backupNow, listBackups, restoreFrom, validateBackupFile } from './domain/backup'
 import {
   addAddon,
   addFoodOrder,
@@ -172,6 +172,8 @@ export function createHandlers(db: Db, deps: IpcDeps) {
       admin()
       const file = await deps.pickOpenPath()
       if (!file) return false
+      // Check before closing the live database, so a wrong file is reported and nothing changes.
+      if (!validateBackupFile(file)) throw new Error('Not an inn database')
       db.close()
       try {
         await restoreFrom(deps.dbFile, file, deps.backupDir, deps.now())

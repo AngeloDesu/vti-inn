@@ -39,23 +39,27 @@ export const findOverlap = (
   roomId: number,
   startAt: number,
   endAt: number,
-  excludeStayId = 0
+  excludeStayId = 0,
+  nowMs = 0
 ): Stay | undefined =>
   db
     .prepare(
+      // A checked-in guest past their end time is still in the room: treat them as there until at least now.
       `select * from stays where room_id = ? and id != ? and status in ('booked','checked_in')
-       and start_at < ? and end_at > ? limit 1`
+       and start_at < ?
+       and (case when status = 'checked_in' then max(end_at, ? + 1) else end_at end) > ? limit 1`
     )
-    .get(roomId, excludeStayId, endAt, startAt) as Stay | undefined
+    .get(roomId, excludeStayId, endAt, nowMs, startAt) as Stay | undefined
 
 function assertFree(
   db: Db,
   roomId: number,
   startAt: number,
   endAt: number,
-  excludeStayId = 0
+  excludeStayId: number,
+  nowMs: number
 ): void {
-  if (findOverlap(db, roomId, startAt, endAt, excludeStayId))
+  if (findOverlap(db, roomId, startAt, endAt, excludeStayId, nowMs))
     throw new Error('Room is already booked for that time')
 }
 
@@ -74,7 +78,7 @@ export function createStay(db: Db, user: User, input: StayInput, nowMs = Date.no
       throw new Error('Guest not found')
     const q = quoteStay(room, input.stayType, input.length)
     const endAt = input.startAt + q.durationMs
-    assertFree(db, input.roomId, input.startAt, endAt)
+    assertFree(db, input.roomId, input.startAt, endAt, 0, nowMs)
     const id = db
       .prepare(
         `insert into stays (guest_id, room_id, stay_type, start_at, end_at, base_price, extension_rate, status, notes, created_by, created_at)
@@ -109,15 +113,23 @@ function transition(
   return getStay(db, stayId)
 }
 
+/** The stay starts when the guest arrives: its start moves to now and it keeps the length that was paid for. */
 export function checkIn(db: Db, user: User, stayId: number, nowMs = Date.now()): Stay {
   requireRole(user, 'frontdesk')
-  return transition(
-    db,
-    stayId,
-    'booked',
-    "update stays set status = 'checked_in', checked_in_at = ? where id = ?",
-    nowMs
-  )
+  return db.transaction(() => {
+    const s = getStay(db, stayId)
+    if (s.status !== 'booked') throw new Error('Stay is not in a state that allows this')
+    const occupant = db
+      .prepare("select 1 from stays where room_id = ? and id != ? and status = 'checked_in'")
+      .get(s.room_id, s.id)
+    if (occupant) throw new Error('Room is still occupied')
+    const endAt = nowMs + (s.end_at - s.start_at)
+    assertFree(db, s.room_id, nowMs, endAt, s.id, nowMs)
+    db.prepare(
+      "update stays set status = 'checked_in', checked_in_at = ?, start_at = ?, end_at = ? where id = ?"
+    ).run(nowMs, nowMs, endAt, s.id)
+    return getStay(db, s.id)
+  })()
 }
 
 export function walkIn(
@@ -131,13 +143,26 @@ export function walkIn(
   )()
 }
 
-export function cancelStay(db: Db, user: User, stayId: number): Stay {
+/** Cancelling a stay that has money on it is an admin decision (the spec: only admins cancel paid items). */
+function requireCancelRights(db: Db, user: User, stayId: number): void {
   requireRole(user, 'frontdesk')
+  const money = db
+    .prepare(
+      `select 1 from payments where stay_id = ? union all
+       select 1 from charges where stay_id = ? and voided_at is null limit 1`
+    )
+    .get(stayId, stayId)
+  if (money && user.role !== 'admin')
+    throw new Error('Only an admin can cancel a stay that has payments or charges')
+}
+
+export function cancelStay(db: Db, user: User, stayId: number): Stay {
+  requireCancelRights(db, user, stayId)
   return transition(db, stayId, 'booked', "update stays set status = 'cancelled' where id = ?")
 }
 
 export function markNoShow(db: Db, user: User, stayId: number): Stay {
-  requireRole(user, 'frontdesk')
+  requireCancelRights(db, user, stayId)
   return transition(db, stayId, 'booked', "update stays set status = 'no_show' where id = ?")
 }
 
@@ -156,7 +181,7 @@ export function extendStay(
     if (s.status !== 'booked' && s.status !== 'checked_in')
       throw new Error('Stay is not in a state that allows this')
     const endAt = s.end_at + hours * HOUR_MS
-    assertFree(db, s.room_id, s.start_at, endAt, s.id)
+    assertFree(db, s.room_id, s.start_at, endAt, s.id, nowMs)
     db.prepare('update stays set end_at = ? where id = ?').run(endAt, s.id)
     db.prepare(
       `insert into charges (stay_id, kind, description, qty, unit_price, amount, created_at, created_by)

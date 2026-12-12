@@ -1,7 +1,7 @@
 import type { Db } from '../db/open'
 import { requireRole, type User } from './auth'
 import { getSettings } from './catalog'
-import { billableHours } from './pricing'
+import { billableHours, HOUR_MS } from './pricing'
 import { getStay, type Stay } from './stays'
 
 export const PAYMENT_METHODS = ['Cash', 'Card', 'GCash', 'Maya', 'Bank transfer'] as const
@@ -127,17 +127,33 @@ export function addPayment(
 
 export function removeCharge(db: Db, user: User, chargeId: number, nowMs = Date.now()): void {
   requireRole(user, 'admin')
-  db.prepare(
-    'update charges set voided_at = ?, voided_by = ? where id = ? and voided_at is null'
-  ).run(nowMs, user.id, chargeId)
+  db.transaction(() => {
+    const c = db
+      .prepare('select stay_id, kind, qty from charges where id = ? and voided_at is null')
+      .get(chargeId) as { stay_id: number; kind: string; qty: number } | undefined
+    if (!c) throw new Error('Charge not found')
+    db.prepare('update charges set voided_at = ?, voided_by = ? where id = ?').run(
+      nowMs,
+      user.id,
+      chargeId
+    )
+    // A removed extension also gives the hours back, so the guest is not left with unpaid time.
+    if (c.kind === 'extension')
+      db.prepare(
+        "update stays set end_at = end_at - ? where id = ? and status in ('booked','checked_in')"
+      ).run(c.qty * HOUR_MS, c.stay_id)
+  })()
 }
 
 export function getBill(db: Db, stayId: number, nowMs = Date.now()): Bill {
   const stay = getStay(db, stayId)
-  const label =
-    stay.stay_type === 'day'
-      ? `Room — ${(stay.end_at - stay.start_at) / 86_400_000} day(s)`
-      : `Room — short stay`
+  const { extHours } = db
+    .prepare(
+      "select coalesce(sum(qty), 0) extHours from charges where stay_id = ? and kind = 'extension' and voided_at is null"
+    )
+    .get(stayId) as { extHours: number }
+  const days = Math.round((stay.end_at - stay.start_at - extHours * HOUR_MS) / (24 * HOUR_MS))
+  const label = stay.stay_type === 'day' ? `Room — ${days} day(s)` : `Room — short stay`
   const charges = db
     .prepare(
       'select id, kind, description, qty, unit_price unitPrice, amount from charges where stay_id = ? and voided_at is null order by id'

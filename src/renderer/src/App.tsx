@@ -1,35 +1,98 @@
-import Versions from './components/Versions'
-import electronLogo from './assets/electron.svg'
+import { useEffect, useState } from 'react'
+import { Toasts } from './components/Toasts'
+import { call, type User } from './lib/api'
+import { useLoad, useNow } from './lib/hooks'
+import { Admin } from './pages/Admin'
+import { Board } from './pages/Board'
+import { Bookings } from './pages/Bookings'
+import { FoodOrder } from './pages/FoodOrder'
+import { Guests } from './pages/Guests'
+import { Housekeeping } from './pages/Housekeeping'
+import { Login } from './pages/Login'
+import { Reports } from './pages/Reports'
 
-function App(): React.JSX.Element {
-  const ipcHandle = (): void => window.electron.ipcRenderer.send('ping')
+const PAGES = [
+  ['board', 'Room board'],
+  ['bookings', 'Bookings'],
+  ['guests', 'Guests'],
+  ['food', 'Food orders'],
+  ['housekeeping', 'Housekeeping'],
+  ['reports', 'Reports'],
+  ['admin', 'Admin']
+] as const
+type Page = (typeof PAGES)[number][0]
+
+const clock = new Intl.DateTimeFormat('en-PH', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+})
+
+export default function App(): React.JSX.Element {
+  const [user, setUser] = useState<User | null>(null)
+  const [firstRun, setFirstRun] = useState<boolean | null>(null)
+  const [page, setPage] = useState<Page>('board')
+  const now = useNow(15_000)
+  const [settings] = useLoad(
+    () => (user ? call('catalog:settings') : Promise.resolve(undefined)),
+    [user]
+  )
+
+  useEffect(() => {
+    call('auth:needsFirstAdmin').then(setFirstRun, () => setFirstRun(false))
+  }, [])
+
+  if (firstRun === null) return <Toasts />
+  if (!user)
+    return (
+      <>
+        <Login
+          firstRun={firstRun}
+          onLogin={(u) => (setUser(u), setFirstRun(false), setPage('board'))}
+        />
+        <Toasts />
+      </>
+    )
+
+  const logout = (): void => void call('auth:logout').finally(() => setUser(null))
+  const visible = PAGES.filter(([id]) => id !== 'admin' || user.role === 'admin')
 
   return (
-    <>
-      <img alt="logo" className="logo" src={electronLogo} />
-      <div className="creator">Powered by electron-vite</div>
-      <div className="text">
-        Build an Electron app with <span className="react">React</span>
-        &nbsp;and <span className="ts">TypeScript</span>
-      </div>
-      <p className="tip">
-        Please try pressing <code>F12</code> to open the devTool
-      </p>
-      <div className="actions">
-        <div className="action">
-          <a href="https://electron-vite.org/" target="_blank" rel="noreferrer">
-            Documentation
-          </a>
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <div className="brand">{settings?.inn_name || 'Inn Desk'}</div>
+        {visible.map(([id, label]) => (
+          <button
+            key={id}
+            className={`nav-item ${page === id ? 'active' : ''}`}
+            onClick={() => setPage(id)}
+            aria-current={page === id}
+          >
+            {label}
+          </button>
+        ))}
+        <div className="sidebar-foot">
+          <div className="clock">{clock.format(now)}</div>
+          <div className="muted">
+            {user.username} · {user.role === 'admin' ? 'Admin' : 'Front desk'}
+          </div>
+          <button className="btn btn-ghost" onClick={logout}>
+            Sign out
+          </button>
         </div>
-        <div className="action">
-          <a target="_blank" rel="noreferrer" onClick={ipcHandle}>
-            Send IPC
-          </a>
-        </div>
-      </div>
-      <Versions></Versions>
-    </>
+      </nav>
+      <main className="content">
+        {page === 'board' && <Board user={user} />}
+        {page === 'bookings' && <Bookings user={user} />}
+        {page === 'guests' && <Guests />}
+        {page === 'food' && <FoodOrder />}
+        {page === 'housekeeping' && <Housekeeping />}
+        {page === 'reports' && <Reports />}
+        {page === 'admin' && user.role === 'admin' && <Admin user={user} />}
+      </main>
+      <Toasts />
+    </div>
   )
 }
-
-export default App

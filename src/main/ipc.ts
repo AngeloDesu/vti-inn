@@ -1,8 +1,27 @@
+import type { IpcMain } from 'electron'
 import { writeFileSync } from 'node:fs'
 import type { Db } from './db/open'
-import { createUser, listUsers, login, needsFirstAdmin, requireRole, setPassword, setUserActive, type Role, type User } from './domain/auth'
+import {
+  createUser,
+  listUsers,
+  login,
+  needsFirstAdmin,
+  requireRole,
+  setPassword,
+  setUserActive,
+  type Role,
+  type User
+} from './domain/auth'
 import { backupNow, listBackups, restoreFrom } from './domain/backup'
-import { addAddon, addFoodOrder, addPayment, checkOut, getBill, removeCharge, type PaymentMethod } from './domain/billing'
+import {
+  addAddon,
+  addFoodOrder,
+  addPayment,
+  checkOut,
+  getBill,
+  removeCharge,
+  type PaymentMethod
+} from './domain/billing'
 import { getBoard, markClean, setOutOfOrder } from './domain/board'
 import * as catalog from './domain/catalog'
 import { guestHistory, searchGuests, upsertGuest, type GuestInput } from './domain/guests'
@@ -20,6 +39,8 @@ export type IpcDeps = {
   restart: () => void
 }
 
+// The handler map's inferred type is the renderer's API contract (see Handlers below).
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export function createHandlers(db: Db, deps: IpcDeps) {
   let current: User | null = null
   const me = (): User => {
@@ -49,7 +70,10 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'auth:me': () => current,
 
     'users:list': () => (admin(), listUsers(db)),
-    'users:create': (username: string, password: string, role: Role) => (admin(), createUser(db, username, password, role)),
+    'users:create': (username: string, password: string, role: Role) => (
+      admin(),
+      createUser(db, username, password, role)
+    ),
     'users:setActive': (id: number, active: boolean) => {
       if (admin().id === id && !active) throw new Error('You cannot deactivate yourself')
       setUserActive(db, id, active)
@@ -65,39 +89,66 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'guests:history': (guestId: number) => (me(), guestHistory(db, guestId)),
 
     'stays:get': (id: number) => (me(), stays.getStay(db, id)),
-    'stays:list': (f: { from: number; to: number; status?: stays.StayStatus }) => (me(), stays.listStays(db, f)),
-    'stays:quote': (roomId: number, stayType: StayType, length: number) => (me(), stays.quoteForRoom(db, roomId, stayType, length)),
+    'stays:list': (f: { from: number; to: number; status?: stays.StayStatus }) => (
+      me(),
+      stays.listStays(db, f)
+    ),
+    'stays:quote': (roomId: number, stayType: StayType, length: number) => (
+      me(),
+      stays.quoteForRoom(db, roomId, stayType, length)
+    ),
     'stays:create': (input: stays.StayInput) => stays.createStay(db, me(), input, deps.now()),
-    'stays:walkIn': (input: Omit<stays.StayInput, 'startAt'>) => stays.walkIn(db, me(), input, deps.now()),
+    'stays:walkIn': (input: Omit<stays.StayInput, 'startAt'>) =>
+      stays.walkIn(db, me(), input, deps.now()),
     'stays:checkIn': (id: number) => stays.checkIn(db, me(), id, deps.now()),
-    'stays:extend': (id: number, hours: number) => stays.extendStay(db, me(), id, hours, deps.now()),
+    'stays:extend': (id: number, hours: number) =>
+      stays.extendStay(db, me(), id, hours, deps.now()),
     'stays:cancel': (id: number) => stays.cancelStay(db, me(), id),
     'stays:noShow': (id: number) => stays.markNoShow(db, me(), id),
 
     'billing:get': (stayId: number) => (me(), getBill(db, stayId, deps.now())),
-    'billing:addAddon': (stayId: number, addonId: number, qty: number) => addAddon(db, me(), stayId, addonId, qty, deps.now()),
-    'billing:addFood': (stayId: number, items: { menuItemId: number; qty: number }[]) => addFoodOrder(db, me(), stayId, items, deps.now()),
-    'billing:addPayment': (stayId: number, amount: number, method: PaymentMethod, reference?: string) =>
-      addPayment(db, me(), stayId, amount, method, reference, deps.now()),
+    'billing:addAddon': (stayId: number, addonId: number, qty: number) =>
+      addAddon(db, me(), stayId, addonId, qty, deps.now()),
+    'billing:addFood': (stayId: number, items: { menuItemId: number; qty: number }[]) =>
+      addFoodOrder(db, me(), stayId, items, deps.now()),
+    'billing:addPayment': (
+      stayId: number,
+      amount: number,
+      method: PaymentMethod,
+      reference?: string
+    ) => addPayment(db, me(), stayId, amount, method, reference, deps.now()),
     'billing:removeCharge': (chargeId: number) => removeCharge(db, me(), chargeId, deps.now()),
-    'billing:checkOut': (stayId: number, opts?: { waiveOverstay?: boolean; overrideBalance?: boolean }) =>
-      checkOut(db, me(), stayId, deps.now(), opts),
+    'billing:checkOut': (
+      stayId: number,
+      opts?: { waiveOverstay?: boolean; overrideBalance?: boolean }
+    ) => checkOut(db, me(), stayId, deps.now(), opts),
 
     'catalog:roomTypes': () => (me(), catalog.listRoomTypes(db)),
-    'catalog:updateRoomType': (id: number, patch: Partial<Omit<catalog.RoomType, 'id'>>) => catalog.updateRoomType(db, me(), id, patch),
+    'catalog:updateRoomType': (id: number, patch: Partial<Omit<catalog.RoomType, 'id'>>) =>
+      catalog.updateRoomType(db, me(), id, patch),
     'catalog:rooms': () => (me(), catalog.listRooms(db)),
-    'catalog:updateRoom': (id: number, patch: Parameters<typeof catalog.updateRoom>[3]) => catalog.updateRoom(db, me(), id, patch),
-    'catalog:addRoom': (number: string, roomTypeId: number) => catalog.addRoom(db, me(), number, roomTypeId),
+    'catalog:updateRoom': (id: number, patch: Parameters<typeof catalog.updateRoom>[3]) =>
+      catalog.updateRoom(db, me(), id, patch),
+    'catalog:addRoom': (number: string, roomTypeId: number) =>
+      catalog.addRoom(db, me(), number, roomTypeId),
     'catalog:addons': () => (me(), catalog.listAddons(db)),
-    'catalog:upsertAddon': (a: Parameters<typeof catalog.upsertAddon>[2]) => catalog.upsertAddon(db, me(), a),
+    'catalog:upsertAddon': (a: Parameters<typeof catalog.upsertAddon>[2]) =>
+      catalog.upsertAddon(db, me(), a),
     'catalog:menu': () => (me(), catalog.listMenu(db)),
-    'catalog:upsertMenuItem': (m: Parameters<typeof catalog.upsertMenuItem>[2]) => catalog.upsertMenuItem(db, me(), m),
+    'catalog:upsertMenuItem': (m: Parameters<typeof catalog.upsertMenuItem>[2]) =>
+      catalog.upsertMenuItem(db, me(), m),
     'catalog:settings': () => (me(), catalog.getSettings(db)),
     'catalog:setSetting': (key: string, value: string) => catalog.setSetting(db, me(), key, value),
 
-    'reports:arrivalsDepartures': (dayStart: number) => (me(), reports.arrivalsDepartures(db, dayStart)),
+    'reports:arrivalsDepartures': (dayStart: number) => (
+      me(),
+      reports.arrivalsDepartures(db, dayStart)
+    ),
     'reports:occupancy': (from: number, to: number) => (me(), reports.occupancy(db, from, to)),
-    'reports:revenue': (from: number, to: number, groupBy: 'day' | 'month') => (me(), reports.revenue(db, from, to, groupBy)),
+    'reports:revenue': (from: number, to: number, groupBy: 'day' | 'month') => (
+      me(),
+      reports.revenue(db, from, to, groupBy)
+    ),
     'reports:payments': (from: number, to: number) => (me(), reports.paymentsSummary(db, from, to)),
     'reports:topMenu': (from: number, to: number) => (me(), reports.topMenuItems(db, from, to, 10)),
     'reports:saveCsv': async (name: string, rows: Record<string, unknown>[]) => {
@@ -110,7 +161,10 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'backup:list': () => (admin(), listBackups(deps.backupDir)),
     'backup:now': async () => {
       admin()
-      const file = await deps.pickSavePath(`inn-backup-${new Date(deps.now()).toISOString().slice(0, 10)}.db`, 'db')
+      const file = await deps.pickSavePath(
+        `inn-backup-${new Date(deps.now()).toISOString().slice(0, 10)}.db`,
+        'db'
+      )
       if (file) await backupNow(db, file)
       return file
     },
@@ -133,8 +187,7 @@ export type Handlers = ReturnType<typeof createHandlers>
 export type Channel = keyof Handlers
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type IpcMainLike = { handle: (channel: string, fn: (event: unknown, ...args: any[]) => Promise<unknown>) => void }
+type IpcMainLike = Pick<IpcMain, 'handle'>
 
 export function registerHandlers(ipcMain: IpcMainLike, db: Db, deps: IpcDeps): Handlers {
   const handlers = createHandlers(db, deps)

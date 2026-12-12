@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { checkOut, addPayment } from '../../src/main/domain/billing'
-import { getBoard, markClean, setOutOfOrder } from '../../src/main/domain/board'
+import { getBoard, markClean, setOutOfOrder, type BoardRoom } from '../../src/main/domain/board'
 import { createStay, walkIn } from '../../src/main/domain/stays'
 import { H, T0, setup } from '../helpers'
 
-const statusOf = (ctx: ReturnType<typeof setup>, n: string, now: number) => getBoard(ctx.db, now).find((r) => r.number === n)!
+const statusOf = (ctx: ReturnType<typeof setup>, n: string, now: number): BoardRoom =>
+  getBoard(ctx.db, now).find((r) => r.number === n)!
 
 describe('room board', () => {
   test('available by default, sorted numerically', () => {
@@ -17,7 +18,12 @@ describe('room board', () => {
 
   test('occupied with time left, then overdue', () => {
     const ctx = setup()
-    walkIn(ctx.db, ctx.desk, { guestId: ctx.guestId, roomId: ctx.room('2'), stayType: 'short', length: 3 }, T0)
+    walkIn(
+      ctx.db,
+      ctx.desk,
+      { guestId: ctx.guestId, roomId: ctx.room('2'), stayType: 'short', length: 3 },
+      T0
+    )
     const r = statusOf(ctx, '2', T0 + H)
     expect(r.status).toBe('occupied')
     expect(r.msLeft).toBe(2 * H)
@@ -27,7 +33,13 @@ describe('room board', () => {
 
   test('reserved when a booking starts within 3 hours or is already due', () => {
     const ctx = setup()
-    createStay(ctx.db, ctx.desk, { guestId: ctx.guestId, roomId: ctx.room('3'), stayType: 'short', startAt: T0 + 2 * H, length: 3 })
+    createStay(ctx.db, ctx.desk, {
+      guestId: ctx.guestId,
+      roomId: ctx.room('3'),
+      stayType: 'short',
+      startAt: T0 + 2 * H,
+      length: 3
+    })
     expect(statusOf(ctx, '3', T0).status).toBe('reserved')
     expect(statusOf(ctx, '3', T0 - 2 * H).status).toBe('available')
     expect(statusOf(ctx, '3', T0 + 2 * H + 1).status).toBe('reserved')
@@ -35,7 +47,12 @@ describe('room board', () => {
 
   test('dirty after checkout, clean after markClean', () => {
     const ctx = setup()
-    const s = walkIn(ctx.db, ctx.desk, { guestId: ctx.guestId, roomId: ctx.room('2'), stayType: 'short', length: 3 }, T0)
+    const s = walkIn(
+      ctx.db,
+      ctx.desk,
+      { guestId: ctx.guestId, roomId: ctx.room('2'), stayType: 'short', length: 3 },
+      T0
+    )
     addPayment(ctx.db, ctx.desk, s.id, 25000, 'Cash', undefined, T0)
     checkOut(ctx.db, ctx.desk, s.id, T0 + H)
     expect(statusOf(ctx, '2', T0 + H).status).toBe('dirty')
@@ -45,7 +62,13 @@ describe('room board', () => {
 
   test('out of order wins over a booking; admin only', () => {
     const ctx = setup()
-    createStay(ctx.db, ctx.desk, { guestId: ctx.guestId, roomId: ctx.room('3'), stayType: 'short', startAt: T0, length: 3 })
+    createStay(ctx.db, ctx.desk, {
+      guestId: ctx.guestId,
+      roomId: ctx.room('3'),
+      stayType: 'short',
+      startAt: T0,
+      length: 3
+    })
     expect(() => setOutOfOrder(ctx.db, ctx.desk, ctx.room('3'), true)).toThrow('Not allowed')
     setOutOfOrder(ctx.db, ctx.admin, ctx.room('3'), true)
     expect(statusOf(ctx, '3', T0).status).toBe('out_of_order')

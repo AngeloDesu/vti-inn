@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { addAddon, addFoodOrder, addPayment } from '../../src/main/domain/billing'
 import { listAddons, upsertMenuItem } from '../../src/main/domain/catalog'
-import { arrivalsDepartures, occupancy, paymentsSummary, revenue, toCsv, topMenuItems } from '../../src/main/domain/reports'
+import {
+  arrivalsDepartures,
+  occupancy,
+  paymentsSummary,
+  revenue,
+  toCsv,
+  topMenuItems
+} from '../../src/main/domain/reports'
 import { cancelStay, createStay, extendStay, walkIn } from '../../src/main/domain/stays'
 import { H, T0, setup } from '../helpers'
 
@@ -15,12 +22,27 @@ describe('reports', () => {
     addAddon(db, desk, s.id, listAddons(db)[0].id, 1, T0 + H)
     const item = upsertMenuItem(db, admin, { name: 'Tapsilog', price: 12000 })
     addFoodOrder(db, desk, s.id, [{ menuItemId: item, qty: 2 }], T0 + H)
-    const c = createStay(db, desk, { guestId, roomId: room('3'), stayType: 'short', startAt: T0, length: 3 })
+    const c = createStay(db, desk, {
+      guestId,
+      roomId: room('3'),
+      stayType: 'short',
+      startAt: T0,
+      length: 3
+    })
     cancelStay(db, desk, c.id)
     expect(revenue(db, DAY, DAY + 24 * H, 'day')).toEqual([
-      { period: '2026-01-10', rooms: 25000, extensions: 10000, addons: 10000, food: 24000, total: 69000 }
+      {
+        period: '2026-01-10',
+        rooms: 25000,
+        extensions: 10000,
+        addons: 10000,
+        food: 24000,
+        total: 69000
+      }
     ])
-    expect(topMenuItems(db, DAY, DAY + 24 * H, 5)).toEqual([{ item: 'Tapsilog', qty: 2, amount: 24000 }])
+    expect(topMenuItems(db, DAY, DAY + 24 * H, 5)).toEqual([
+      { item: 'Tapsilog', qty: 2, amount: 24000 }
+    ])
   })
 
   test('occupancy: one of two rooms full for half the range = 0.25', () => {

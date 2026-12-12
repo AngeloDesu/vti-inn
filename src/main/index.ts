@@ -30,7 +30,8 @@ function createWindow(): void {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  if (is.dev && process.env['ELECTRON_RENDERER_URL'])
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
@@ -54,7 +55,8 @@ if (!app.requestSingleInstanceLock()) {
     const backupDir = join(dataDir, 'backups')
     const db = openDb(dbFile)
 
-    const runBackup = (): void => void dailyBackup(db, backupDir).catch((e) => console.error('daily backup failed', e))
+    const runBackup = (): void =>
+      void dailyBackup(db, backupDir).catch((e) => console.error('daily backup failed', e))
     runBackup()
     // The inn is 24/7 and the app may never be closed: check hourly, writes at most once a day.
     const timer = setInterval(runBackup, 60 * 60 * 1000)
@@ -64,11 +66,17 @@ if (!app.requestSingleInstanceLock()) {
       backupDir,
       dbFile,
       pickSavePath: async (defaultName, ext) => {
-        const r = await dialog.showSaveDialog(win!, { defaultPath: defaultName, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+        const r = await dialog.showSaveDialog(win!, {
+          defaultPath: defaultName,
+          filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
+        })
         return r.canceled || !r.filePath ? null : r.filePath
       },
       pickOpenPath: async () => {
-        const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Backup', extensions: ['db'] }] })
+        const r = await dialog.showOpenDialog(win!, {
+          properties: ['openFile'],
+          filters: [{ name: 'Backup', extensions: ['db'] }]
+        })
         return r.canceled ? null : r.filePaths[0]
       },
       restart: () => {

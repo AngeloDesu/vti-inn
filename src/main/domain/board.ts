@@ -2,7 +2,8 @@ import type { Db } from '../db/open'
 import { requireRole, type User } from './auth'
 import { HOUR_MS } from './pricing'
 
-export type BoardStatus = 'available' | 'reserved' | 'occupied' | 'overdue' | 'dirty' | 'out_of_order'
+export type BoardStatus =
+  'available' | 'reserved' | 'occupied' | 'overdue' | 'dirty' | 'out_of_order'
 export type BoardRoom = {
   roomId: number
   number: string
@@ -14,8 +15,22 @@ export type BoardRoom = {
 
 const RESERVED_WINDOW_MS = 3 * HOUR_MS
 
-type Row = { id: number; number: string; type_name: string; housekeeping: string; out_of_order: number }
-type StayRow = { id: number; room_id: number; status: string; start_at: number; end_at: number; stay_type: string; guest_name: string }
+type Row = {
+  id: number
+  number: string
+  type_name: string
+  housekeeping: string
+  out_of_order: number
+}
+type StayRow = {
+  id: number
+  room_id: number
+  status: string
+  start_at: number
+  end_at: number
+  stay_type: string
+  guest_name: string
+}
 
 export function getBoard(db: Db, nowMs = Date.now()): BoardRoom[] {
   const rooms = db
@@ -36,10 +51,21 @@ export function getBoard(db: Db, nowMs = Date.now()): BoardRoom[] {
   return rooms.map((r) => {
     const base = { roomId: r.id, number: r.number, typeName: r.type_name }
     const s = stays.find((x) => x.room_id === r.id)
-    const stay = s && { id: s.id, guestName: s.guest_name, startAt: s.start_at, endAt: s.end_at, stayType: s.stay_type }
+    const stay = s && {
+      id: s.id,
+      guestName: s.guest_name,
+      startAt: s.start_at,
+      endAt: s.end_at,
+      stayType: s.stay_type
+    }
     if (r.out_of_order) return { ...base, status: 'out_of_order', stay }
     if (s?.status === 'checked_in')
-      return { ...base, status: nowMs > s.end_at ? 'overdue' : 'occupied', stay, msLeft: s.end_at - nowMs }
+      return {
+        ...base,
+        status: nowMs > s.end_at ? 'overdue' : 'occupied',
+        stay,
+        msLeft: s.end_at - nowMs
+      }
     if (s) return { ...base, status: 'reserved', stay }
     return { ...base, status: r.housekeeping === 'dirty' ? 'dirty' : 'available' }
   })

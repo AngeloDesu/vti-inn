@@ -21,7 +21,13 @@ export type Room = {
   active: number
 }
 export type Addon = { id: number; name: string; price: number; active: number }
-export type MenuItem = { id: number; name: string; category: string; price: number; available: number }
+export type MenuItem = {
+  id: number
+  name: string
+  category: string
+  price: number
+  available: number
+}
 
 const money = (v: unknown, nullable: boolean): number | null => {
   if (v === null && nullable) return null
@@ -30,9 +36,15 @@ const money = (v: unknown, nullable: boolean): number | null => {
 }
 const flag = (v: unknown): number => (v ? 1 : 0)
 
-export const listRoomTypes = (db: Db): RoomType[] => db.prepare('select * from room_types order by id').all() as RoomType[]
+export const listRoomTypes = (db: Db): RoomType[] =>
+  db.prepare('select * from room_types order by id').all() as RoomType[]
 
-export function updateRoomType(db: Db, user: User, id: number, patch: Partial<Omit<RoomType, 'id'>>): void {
+export function updateRoomType(
+  db: Db,
+  user: User,
+  id: number,
+  patch: Partial<Omit<RoomType, 'id'>>
+): void {
   requireRole(user, 'admin')
   const cur = db.prepare('select * from room_types where id = ?').get(id) as RoomType | undefined
   if (!cur) throw new Error('Room type not found')
@@ -54,10 +66,17 @@ export function updateRoomType(db: Db, user: User, id: number, patch: Partial<Om
 
 export const listRooms = (db: Db): Room[] =>
   db
-    .prepare('select r.*, t.name type_name from rooms r join room_types t on t.id = r.room_type_id order by cast(r.number as integer), r.number')
+    .prepare(
+      'select r.*, t.name type_name from rooms r join room_types t on t.id = r.room_type_id order by cast(r.number as integer), r.number'
+    )
     .all() as Room[]
 
-export function updateRoom(db: Db, user: User, id: number, patch: Partial<Pick<Room, 'number' | 'room_type_id' | 'out_of_order' | 'active'>>): void {
+export function updateRoom(
+  db: Db,
+  user: User,
+  id: number,
+  patch: Partial<Pick<Room, 'number' | 'room_type_id' | 'out_of_order' | 'active'>>
+): void {
   requireRole(user, 'admin')
   const cur = db.prepare('select * from rooms where id = ?').get(id) as Room | undefined
   if (!cur) throw new Error('Room not found')
@@ -74,12 +93,21 @@ export function updateRoom(db: Db, user: User, id: number, patch: Partial<Pick<R
 export function addRoom(db: Db, user: User, number: string, roomTypeId: number): number {
   requireRole(user, 'admin')
   if (!number.trim()) throw new Error('Room number is required')
-  return Number(db.prepare('insert into rooms (number, room_type_id) values (?,?)').run(number.trim(), roomTypeId).lastInsertRowid)
+  return Number(
+    db
+      .prepare('insert into rooms (number, room_type_id) values (?,?)')
+      .run(number.trim(), roomTypeId).lastInsertRowid
+  )
 }
 
-export const listAddons = (db: Db): Addon[] => db.prepare('select * from addons order by name').all() as Addon[]
+export const listAddons = (db: Db): Addon[] =>
+  db.prepare('select * from addons order by name').all() as Addon[]
 
-export function upsertAddon(db: Db, user: User, a: { id?: number; name: string; price: number; active?: boolean }): number {
+export function upsertAddon(
+  db: Db,
+  user: User,
+  a: { id?: number; name: string; price: number; active?: boolean }
+): number {
   requireRole(user, 'admin')
   if (!a.name?.trim()) throw new Error('Name is required')
   const vals = [a.name.trim(), money(a.price, false), flag(a.active ?? true)]
@@ -87,10 +115,14 @@ export function upsertAddon(db: Db, user: User, a: { id?: number; name: string; 
     db.prepare('update addons set name=?, price=?, active=? where id=?').run(...vals, a.id)
     return a.id
   }
-  return Number(db.prepare('insert into addons (name, price, active) values (?,?,?)').run(...vals).lastInsertRowid)
+  return Number(
+    db.prepare('insert into addons (name, price, active) values (?,?,?)').run(...vals)
+      .lastInsertRowid
+  )
 }
 
-export const listMenu = (db: Db): MenuItem[] => db.prepare('select * from menu_items order by category, name').all() as MenuItem[]
+export const listMenu = (db: Db): MenuItem[] =>
+  db.prepare('select * from menu_items order by category, name').all() as MenuItem[]
 
 export function upsertMenuItem(
   db: Db,
@@ -99,18 +131,36 @@ export function upsertMenuItem(
 ): number {
   requireRole(user, 'admin')
   if (!m.name?.trim()) throw new Error('Name is required')
-  const vals = [m.name.trim(), (m.category ?? '').trim(), money(m.price, false), flag(m.available ?? true)]
+  const vals = [
+    m.name.trim(),
+    (m.category ?? '').trim(),
+    money(m.price, false),
+    flag(m.available ?? true)
+  ]
   if (m.id) {
-    db.prepare('update menu_items set name=?, category=?, price=?, available=? where id=?').run(...vals, m.id)
+    db.prepare('update menu_items set name=?, category=?, price=?, available=? where id=?').run(
+      ...vals,
+      m.id
+    )
     return m.id
   }
-  return Number(db.prepare('insert into menu_items (name, category, price, available) values (?,?,?,?)').run(...vals).lastInsertRowid)
+  return Number(
+    db
+      .prepare('insert into menu_items (name, category, price, available) values (?,?,?,?)')
+      .run(...vals).lastInsertRowid
+  )
 }
 
 export const getSettings = (db: Db): Record<string, string> =>
-  Object.fromEntries((db.prepare('select key, value from settings').all() as { key: string; value: string }[]).map((r) => [r.key, r.value]))
+  Object.fromEntries(
+    (db.prepare('select key, value from settings').all() as { key: string; value: string }[]).map(
+      (r) => [r.key, r.value]
+    )
+  )
 
 export function setSetting(db: Db, user: User, key: string, value: string): void {
   requireRole(user, 'admin')
-  db.prepare('insert into settings (key, value) values (?,?) on conflict(key) do update set value = excluded.value').run(key, value)
+  db.prepare(
+    'insert into settings (key, value) values (?,?) on conflict(key) do update set value = excluded.value'
+  ).run(key, value)
 }

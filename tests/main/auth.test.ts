@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { openDb } from '../../src/main/db/open'
-import { createUser, login, needsFirstAdmin, requireRole, setUserActive } from '../../src/main/domain/auth'
+import {
+  createUser,
+  login,
+  needsFirstAdmin,
+  requireRole,
+  setUserActive
+} from '../../src/main/domain/auth'
 
 describe('auth', () => {
   test('first admin needed only on an empty db', () => {

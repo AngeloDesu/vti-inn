@@ -3,7 +3,13 @@ import { openDb } from '../../src/main/db/open'
 import { seedIfEmpty } from '../../src/main/db/seed'
 
 const typeOf = (db: ReturnType<typeof openDb>, n: string): string =>
-  (db.prepare('select t.name from rooms r join room_types t on t.id = r.room_type_id where r.number = ?').get(n) as { name: string }).name
+  (
+    db
+      .prepare(
+        'select t.name from rooms r join room_types t on t.id = r.room_type_id where r.number = ?'
+      )
+      .get(n) as { name: string }
+  ).name
 
 describe('schema and seed', () => {
   test('seeds 27 active rooms', () => {
@@ -23,8 +29,16 @@ describe('schema and seed', () => {
   test('seed rates', () => {
     const db = openDb(':memory:')
     const rates = 'select rate_3h, rate_day, rate_extension_hour from room_types where name = ?'
-    expect(db.prepare(rates).get('Premium')).toEqual({ rate_3h: 35000, rate_day: 130000, rate_extension_hour: 10000 })
-    expect(db.prepare(rates).get('4 pax')).toEqual({ rate_3h: null, rate_day: null, rate_extension_hour: null })
+    expect(db.prepare(rates).get('Premium')).toEqual({
+      rate_3h: 35000,
+      rate_day: 130000,
+      rate_extension_hour: 10000
+    })
+    expect(db.prepare(rates).get('4 pax')).toEqual({
+      rate_3h: null,
+      rate_day: null,
+      rate_extension_hour: null
+    })
   })
 
   test('seed is idempotent', () => {
@@ -35,6 +49,9 @@ describe('schema and seed', () => {
 
   test('blanket add-on seeded', () => {
     const db = openDb(':memory:')
-    expect(db.prepare('select name, price from addons').all()).toContainEqual({ name: 'Blanket (short stay)', price: 10000 })
+    expect(db.prepare('select name, price from addons').all()).toContainEqual({
+      name: 'Blanket (short stay)',
+      price: 10000
+    })
   })
 })

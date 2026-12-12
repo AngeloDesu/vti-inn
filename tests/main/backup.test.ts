@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { openDb } from '../../src/main/db/open'
-import { backupNow, dailyBackup, restoreFrom, validateBackupFile } from '../../src/main/domain/backup'
+import {
+  backupNow,
+  dailyBackup,
+  restoreFrom,
+  validateBackupFile
+} from '../../src/main/domain/backup'
 import { H, T0 } from '../helpers'
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'inn-test-'))
@@ -43,7 +48,9 @@ describe('backups', () => {
     db.close()
     await restoreFrom(current, join(dir, 'snap.db'), join(dir, 'backups'), T0)
     expect(guests(current)).toBe(0)
-    expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('inn-before-restore-'))).toBe(true)
+    expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('inn-before-restore-'))).toBe(
+      true
+    )
   })
 
   test('restoring a non-database file is rejected and data is untouched', async () => {
@@ -53,7 +60,9 @@ describe('backups', () => {
     db.prepare("insert into guests (full_name, created_at) values ('Keep me', 0)").run()
     db.close()
     writeFileSync(join(dir, 'notes.txt'), 'hello')
-    await expect(restoreFrom(current, join(dir, 'notes.txt'), join(dir, 'backups'), T0)).rejects.toThrow('Not an inn database')
+    await expect(
+      restoreFrom(current, join(dir, 'notes.txt'), join(dir, 'backups'), T0)
+    ).rejects.toThrow('Not an inn database')
     expect(guests(current)).toBe(1)
     expect(existsSync(join(dir, 'backups'))).toBe(false)
   })

@@ -20,14 +20,21 @@ export function createUser(db: Db, username: string, password: string, role: Rol
   const name = username.trim()
   if (!name) throw new Error('Username is required')
   if (password.length < 8) throw new Error('Password must be at least 8 characters')
-  if (db.prepare('select 1 from users where username = ?').get(name)) throw new Error('Username already taken')
-  const id = Number(db.prepare('insert into users (username, password_hash, role) values (?,?,?)').run(name, hash(password), role).lastInsertRowid)
+  if (db.prepare('select 1 from users where username = ?').get(name))
+    throw new Error('Username already taken')
+  const id = Number(
+    db
+      .prepare('insert into users (username, password_hash, role) values (?,?,?)')
+      .run(name, hash(password), role).lastInsertRowid
+  )
   return { id, username: name, role }
 }
 
 export function login(db: Db, username: string, password: string): User | null {
   const row = db
-    .prepare('select id, username, role, password_hash from users where username = ? and active = 1')
+    .prepare(
+      'select id, username, role, password_hash from users where username = ? and active = 1'
+    )
     .get(username.trim()) as (User & { password_hash: string }) | undefined
   if (!row || !verify(password, row.password_hash)) return null
   return { id: row.id, username: row.username, role: row.role }
@@ -43,7 +50,9 @@ export function setPassword(db: Db, id: number, password: string): void {
 }
 
 export const listUsers = (db: Db): (User & { active: number })[] =>
-  db.prepare('select id, username, role, active from users order by username').all() as (User & { active: number })[]
+  db.prepare('select id, username, role, active from users order by username').all() as (User & {
+    active: number
+  })[]
 
 export function requireRole(user: User | null, role: Role): asserts user is User {
   if (!user || (role === 'admin' && user.role !== 'admin')) throw new Error('Not allowed')

@@ -15,13 +15,21 @@ describe('formatPeso', () => {
 
 describe('quoteStay', () => {
   test('single short 3h', () => {
-    expect(quoteStay(single, 'short', 3)).toEqual({ basePrice: 25000, extensionRate: 10000, durationMs: 10_800_000 })
+    expect(quoteStay(single, 'short', 3)).toEqual({
+      basePrice: 25000,
+      extensionRate: 10000,
+      durationMs: 10_800_000
+    })
   })
   test('single short 5h adds two extension hours', () => {
     expect(quoteStay(single, 'short', 5).basePrice).toBe(45000)
   })
   test('premium two days', () => {
-    expect(quoteStay(premium, 'day', 2)).toEqual({ basePrice: 260000, extensionRate: 10000, durationMs: 172_800_000 })
+    expect(quoteStay(premium, 'day', 2)).toEqual({
+      basePrice: 260000,
+      extensionRate: 10000,
+      durationMs: 172_800_000
+    })
   })
   test('short under 3h throws', () => {
     expect(() => quoteStay(single, 'short', 2)).toThrow('Short stay is at least 3 hours')

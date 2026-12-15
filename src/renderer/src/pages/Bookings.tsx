@@ -35,7 +35,7 @@ export function Bookings({ user }: { user: User }): React.JSX.Element {
   return (
     <section>
       <div className="page-head">
-        <h1>Bookings</h1>
+        <h1>Reservation/Bookings</h1>
         <div className="actions" style={{ marginTop: 0 }}>
           <button className="btn btn-primary" onClick={() => setForm('walkin')}>
             Walk-in

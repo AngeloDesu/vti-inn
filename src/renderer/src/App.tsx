@@ -13,7 +13,7 @@ import { Reports } from './pages/Reports'
 
 const PAGES = [
   ['board', 'Room board'],
-  ['bookings', 'Bookings'],
+  ['bookings', 'Reservation/Bookings'],
   ['guests', 'Guests'],
   ['food', 'Food orders'],
   ['housekeeping', 'Housekeeping'],

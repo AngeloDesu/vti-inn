@@ -706,3 +706,25 @@ label > textarea {
   background: #c62828;
   color: #fff;
 }
+
+.room-notice-line {
+  display: block;
+}
+.room-notice-name {
+  display: block;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-notice {
+  min-width: 0;
+  justify-self: stretch;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #fff3c4;
+  color: #5c4500;
+  font-size: 12px;
+  font-weight: 600;
+}

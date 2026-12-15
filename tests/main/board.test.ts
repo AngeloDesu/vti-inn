@@ -45,6 +45,52 @@ describe('room board', () => {
     expect(statusOf(ctx, '3', T0 + 2 * H + 1).status).toBe('reserved')
   })
 
+  test('warns of a reservation in the next 24 hours, even on a free or occupied room', () => {
+    const ctx = setup()
+    const book = (room: string, startAt: number): void =>
+      void createStay(ctx.db, ctx.desk, {
+        guestId: ctx.guestId,
+        roomId: ctx.room(room),
+        stayType: 'short',
+        startAt,
+        length: 3
+      })
+    book('3', T0 + 10 * H)
+    book('4', T0 + 30 * H)
+
+    const free = statusOf(ctx, '3', T0)
+    expect(free.status).toBe('available')
+    expect(free.nextBooking).toEqual({ guestName: 'Juan Dela Cruz', startAt: T0 + 10 * H })
+
+    walkIn(
+      ctx.db,
+      ctx.desk,
+      { guestId: ctx.guestId, roomId: ctx.room('3'), stayType: 'short', length: 3 },
+      T0
+    )
+    const busy = statusOf(ctx, '3', T0 + H)
+    expect(busy.status).toBe('occupied')
+    expect(busy.nextBooking?.startAt).toBe(T0 + 10 * H)
+
+    // room 4's booking is 30 hours away: no warning until it is within 24
+    expect(statusOf(ctx, '4', T0).nextBooking).toBeUndefined()
+    expect(statusOf(ctx, '4', T0 + 7 * H).nextBooking?.startAt).toBe(T0 + 30 * H)
+  })
+
+  test('a reserved room does not repeat its own booking as a warning', () => {
+    const ctx = setup()
+    createStay(ctx.db, ctx.desk, {
+      guestId: ctx.guestId,
+      roomId: ctx.room('3'),
+      stayType: 'short',
+      startAt: T0 + 2 * H,
+      length: 3
+    })
+    const r = statusOf(ctx, '3', T0)
+    expect(r.status).toBe('reserved')
+    expect(r.nextBooking).toBeUndefined()
+  })
+
   test('dirty after checkout, clean after markClean', () => {
     const ctx = setup()
     const s = walkIn(

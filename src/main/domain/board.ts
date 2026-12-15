@@ -11,9 +11,12 @@ export type BoardRoom = {
   status: BoardStatus
   stay?: { id: number; guestName: string; startAt: number; endAt: number; stayType: string }
   msLeft?: number
+  /** A reservation starting within NOTICE_MS, so staff don't give the room away for too long. */
+  nextBooking?: { guestName: string; startAt: number }
 }
 
 const RESERVED_WINDOW_MS = 3 * HOUR_MS
+const NOTICE_MS = 24 * HOUR_MS
 
 type Row = {
   id: number
@@ -47,10 +50,23 @@ export function getBoard(db: Db, nowMs = Date.now()): BoardRoom[] {
        order by s.status = 'checked_in' desc, s.start_at`
     )
     .all(nowMs + RESERVED_WINDOW_MS) as StayRow[]
+  const upcoming = db
+    .prepare(
+      `select s.id, s.room_id, s.start_at, g.full_name guest_name from stays s
+       join guests g on g.id = s.guest_id
+       where s.status = 'booked' and s.start_at <= ? order by s.start_at`
+    )
+    .all(nowMs + NOTICE_MS) as Pick<StayRow, 'id' | 'room_id' | 'start_at' | 'guest_name'>[]
 
   return rooms.map((r) => {
-    const base = { roomId: r.id, number: r.number, typeName: r.type_name }
     const s = stays.find((x) => x.room_id === r.id)
+    const next = upcoming.find((b) => b.room_id === r.id && b.id !== s?.id)
+    const base = {
+      roomId: r.id,
+      number: r.number,
+      typeName: r.type_name,
+      ...(next && { nextBooking: { guestName: next.guest_name, startAt: next.start_at } })
+    }
     const stay = s && {
       id: s.id,
       guestName: s.guest_name,

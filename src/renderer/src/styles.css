@@ -236,9 +236,12 @@ textarea {
   min-height: 100vh;
   display: grid;
   place-items: center;
+  background-size: cover;
+  background-position: center 60%;
 }
 .auth-card {
   background: var(--panel);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
   padding: 32px;
   border-radius: 10px;
   width: 360px;

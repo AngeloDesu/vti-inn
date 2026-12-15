@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { call, type User } from '../lib/api'
 import { useBusy } from '../lib/hooks'
+import bg from '../../../../assets/vti.jpg'
 
 /** Sign-in screen; on first run it creates the owner (admin) account instead. */
 export function Login({
@@ -35,7 +36,12 @@ export function Login({
   }
 
   return (
-    <div className="auth">
+    <div
+      className="auth"
+      style={{
+        backgroundImage: `linear-gradient(rgba(255,255,255,.6), rgba(255,255,255,.6)), url(${bg})`
+      }}
+    >
       <form className="auth-card" onSubmit={submit}>
         <h1>Inn Desk</h1>
         <p className="muted">

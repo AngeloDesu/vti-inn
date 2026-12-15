@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { EndWatch } from './components/EndWatch'
 import { Toasts } from './components/Toasts'
 import { call, type User } from './lib/api'
 import { useLoad, useNow } from './lib/hooks'
@@ -34,6 +35,7 @@ export default function App(): React.JSX.Element {
   const [user, setUser] = useState<User | null>(null)
   const [firstRun, setFirstRun] = useState<boolean | null>(null)
   const [page, setPage] = useState<Page>('board')
+  const [monitor, setMonitor] = useState(false)
   const now = useNow(15_000)
   const [settings] = useLoad(
     () => (user ? call('catalog:settings') : Promise.resolve(undefined)),
@@ -74,6 +76,13 @@ export default function App(): React.JSX.Element {
           </button>
         ))}
         <div className="sidebar-foot">
+          <button
+            className="btn btn-ghost"
+            onClick={() => setMonitor((m) => !m)}
+            aria-pressed={monitor}
+          >
+            {monitor ? 'Hide room monitor' : 'Room monitor'}
+          </button>
           <div className="clock">{clock.format(now)}</div>
           <div className="muted">
             {user.username} · {user.role === 'admin' ? 'Admin' : 'Front desk'}
@@ -83,7 +92,8 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       </nav>
-      <main className="content">
+      <main className={`content${monitor ? ' with-monitor' : ''}`}>
+        <EndWatch user={user} monitorOpen={monitor} onCloseMonitor={() => setMonitor(false)} />
         {page === 'board' && <Board user={user} />}
         {page === 'bookings' && <Bookings user={user} />}
         {page === 'guests' && <Guests />}

@@ -37,6 +37,8 @@ export type IpcDeps = {
   pickOpenPath: () => Promise<string | null>
   /** Close the database and relaunch the app (after a restore). */
   restart: () => void
+  /** Flash the taskbar button when the window is not in front (end-of-stay alerts). */
+  attention?: () => void
 }
 
 // The handler map's inferred type is the renderer's API contract (see Handlers below).
@@ -81,6 +83,7 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'users:setPassword': (id: number, password: string) => (admin(), setPassword(db, id, password)),
 
     'board:get': () => (me(), getBoard(db, deps.now())),
+    'app:attention': () => (me(), deps.attention?.()),
     'board:markClean': (roomId: number) => markClean(db, me(), roomId),
     'board:setOutOfOrder': (roomId: number, flag: boolean) => setOutOfOrder(db, me(), roomId, flag),
 

@@ -79,6 +79,11 @@ if (!app.requestSingleInstanceLock()) {
         })
         return r.canceled ? null : r.filePaths[0]
       },
+      attention: () => {
+        if (!win || win.isFocused()) return
+        win.flashFrame(true)
+        win.once('focus', () => win?.flashFrame(false))
+      },
       restart: () => {
         clearInterval(timer)
         app.relaunch()

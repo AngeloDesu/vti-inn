@@ -14,11 +14,14 @@ const RING_EVERY_MS = 30_000
 export function EndWatch({
   user,
   monitorOpen,
-  onCloseMonitor
+  onCloseMonitor,
+  onCounts
 }: {
   user: User
   monitorOpen: boolean
   onCloseMonitor: () => void
+  /** Feeds the menu badge: occupied rooms and alerts still showing. */
+  onCounts: (c: { occupied: number; alerts: number }) => void
 }): React.JSX.Element {
   const now = useNow(5_000)
   const [rooms, setRooms] = useState<BoardRoom[]>([])
@@ -50,6 +53,10 @@ export function EndWatch({
     .filter((r) => (r.status === 'occupied' || r.status === 'overdue') && r.stay)
     .sort((a, b) => a.stay!.endAt - b.stay!.endAt)
   const open = rooms.find((r) => r.roomId === openId)
+  useEffect(
+    () => onCounts({ occupied: occupied.length, alerts: alerts.length }),
+    [onCounts, occupied.length, alerts.length]
+  )
 
   return (
     <>

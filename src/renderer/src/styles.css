@@ -681,3 +681,28 @@ label > textarea {
 .content.with-monitor {
   margin-right: 520px;
 }
+
+.nav-sep {
+  height: 1px;
+  background: #2f4248;
+  margin: 8px 4px;
+}
+.nav-monitor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nav-badge {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #34494f;
+  color: #dfe7e7;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.nav-badge-alert {
+  background: #c62828;
+  color: #fff;
+}

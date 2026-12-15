@@ -78,7 +78,11 @@ export function StayForm({
     e.preventDefault()
     if (!room) return
     run(async () => {
-      const guestId = await call('guests:upsert', { ...guest, full_name: guest.full_name })
+      // walk-ins often give no details; the stay still needs a guest row to hang the bill on
+      const guestId = await call('guests:upsert', {
+        ...guest,
+        full_name: guest.full_name.trim() || 'Walk-in'
+      })
       const input = { guestId, roomId: room, stayType, length, notes: notes || undefined }
       onDone(
         mode === 'walkin'
@@ -96,7 +100,7 @@ export function StayForm({
   return (
     <Modal title={mode === 'walkin' ? 'Walk-in check-in' : 'New booking'} onClose={onCancel} wide>
       <form onSubmit={submit}>
-        <h3>Guest</h3>
+        <h3>Guest{mode === 'walkin' && <span className="muted"> (optional)</span>}</h3>
         <label>
           Find a returning guest (name or phone)
           <input
@@ -130,11 +134,12 @@ export function StayForm({
         )}
         <div className="row" style={{ marginTop: 10 }}>
           <label>
-            Full name *
+            {mode === 'walkin' ? 'Full name' : 'Full name *'}
             <input
               value={guest.full_name}
               onChange={(e) => setGuest({ ...guest, full_name: e.target.value })}
-              required
+              placeholder={mode === 'walkin' ? 'Leave blank to log as "Walk-in"' : undefined}
+              required={mode === 'book'}
             />
           </label>
           <label>

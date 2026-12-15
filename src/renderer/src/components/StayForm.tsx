@@ -31,6 +31,10 @@ export function StayForm({
 }): React.JSX.Element {
   const [rooms] = useLoad(() => call('catalog:rooms'))
   const [types] = useLoad(() => call('catalog:roomTypes'))
+  // a walk-in starts now, so only rooms free right now are offered
+  const [board] = useLoad(() =>
+    mode === 'walkin' && !roomId ? call('board:get') : Promise.resolve(undefined)
+  )
   const [guest, setGuest] = useState({
     id: undefined as number | undefined,
     full_name: '',
@@ -53,8 +57,16 @@ export function StayForm({
     const priced = new Set(
       (types ?? []).filter((t) => t.rate_3h !== null && t.rate_day !== null).map((t) => t.id)
     )
-    return (rooms ?? []).filter((r) => r.active && !r.out_of_order && priced.has(r.room_type_id))
-  }, [rooms, types])
+    const free =
+      board &&
+      new Set(
+        board.filter((b) => b.status === 'available' || b.status === 'dirty').map((b) => b.roomId)
+      )
+    return (rooms ?? []).filter(
+      (r) => r.active && !r.out_of_order && priced.has(r.room_type_id) && (!free || free.has(r.id))
+    )
+  }, [rooms, types, board])
+  const fixedRoom = roomId ? (rooms ?? []).find((r) => r.id === roomId) : undefined
 
   useEffect(() => {
     if (search.trim().length < 2) return
@@ -176,21 +188,30 @@ export function StayForm({
 
         <h3>Stay</h3>
         <div className="row">
-          <label>
-            Room *
-            <select
-              value={room ?? ''}
-              onChange={(e) => setRoom(Number(e.target.value) || undefined)}
-              required
-            >
-              <option value="">Choose a room</option>
-              {bookable.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.number} — {r.type_name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {roomId ? (
+            <div>
+              <div className="muted" style={{ fontSize: 13, marginBottom: 4 }}>
+                Room
+              </div>
+              <b>{fixedRoom ? `${fixedRoom.number} — ${fixedRoom.type_name}` : '…'}</b>
+            </div>
+          ) : (
+            <label>
+              Room *
+              <select
+                value={room ?? ''}
+                onChange={(e) => setRoom(Number(e.target.value) || undefined)}
+                required
+              >
+                <option value="">Choose a room</option>
+                {bookable.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.number} — {r.type_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div>
             <div className="muted" style={{ fontSize: 13, marginBottom: 4 }}>
               Type

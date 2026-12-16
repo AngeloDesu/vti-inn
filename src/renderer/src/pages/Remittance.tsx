@@ -232,7 +232,18 @@ function SlipView({
   return (
     <Modal title={`Remittance — ${fmtTime(r.period_end)}`} onClose={onClose} wide>
       {/* sandboxed: the slip is plain HTML and gets no scripts */}
-      <iframe className="slip-frame" sandbox="" srcDoc={html ?? ''} title="Remittance slip" />
+      {/* mounted fresh per slip: a sandboxed frame does not repaint when srcdoc changes */}
+      {html ? (
+        <iframe
+          key={html}
+          className="slip-frame"
+          sandbox=""
+          srcDoc={html}
+          title="Remittance slip"
+        />
+      ) : (
+        <div className="slip-frame" />
+      )}
       {!r.emailed_at && r.email_error && (
         <p className="form-error">Email not sent: {r.email_error}</p>
       )}

@@ -91,12 +91,34 @@ create table payments (
 create table settings (key text primary key, value text not null);
 `
 
+// V2: end-of-day remittances (cash turned in to the owner) and the reminder time.
+const V2 = `
+create table remittances (
+  id integer primary key,
+  period_start integer not null,
+  period_end integer not null,
+  total integer not null,
+  cash_expected integer not null,
+  cash_remitted integer not null check (cash_remitted >= 0),
+  notes text,
+  created_at integer not null,
+  created_by integer references users(id)
+);
+insert or ignore into settings (key, value) values ('remit_time', '22:00');
+`
+
 export function migrate(db: Database.Database): void {
   const version = db.pragma('user_version', { simple: true }) as number
   if (version < 1) {
     db.transaction(() => {
       db.exec(V1)
       db.pragma('user_version = 1')
+    })()
+  }
+  if (version < 2) {
+    db.transaction(() => {
+      db.exec(V2)
+      db.pragma('user_version = 2')
     })()
   }
 }

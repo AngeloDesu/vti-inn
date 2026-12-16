@@ -27,6 +27,7 @@ import * as catalog from './domain/catalog'
 import { guestHistory, searchGuests, upsertGuest, type GuestInput } from './domain/guests'
 import type { StayType } from './domain/pricing'
 import * as reports from './domain/reports'
+import { listRemittances, remit, remittanceDetail, remittanceDraft } from './domain/remittance'
 import * as stays from './domain/stays'
 
 export type IpcDeps = {
@@ -83,6 +84,11 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'users:setPassword': (id: number, password: string) => (admin(), setPassword(db, id, password)),
 
     'board:get': () => (me(), getBoard(db, deps.now())),
+    'remit:draft': () => (me(), remittanceDraft(db, deps.now())),
+    'remit:save': (cashRemitted: number, notes?: string) =>
+      remit(db, me(), cashRemitted, notes, deps.now()),
+    'remit:list': () => (me(), listRemittances(db)),
+    'remit:detail': (id: number) => (me(), remittanceDetail(db, id)),
     'app:attention': () => (me(), deps.attention?.()),
     'board:markClean': (roomId: number) => markClean(db, me(), roomId),
     'board:setOutOfOrder': (roomId: number, flag: boolean) => setOutOfOrder(db, me(), roomId, flag),

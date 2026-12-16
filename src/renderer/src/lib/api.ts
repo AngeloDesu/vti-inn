@@ -6,6 +6,7 @@ export type { Addon, MenuItem, Room, RoomType } from '../../../main/domain/catal
 export type { Guest } from '../../../main/domain/guests'
 export type { Stay, StayListRow, StayStatus } from '../../../main/domain/stays'
 export type { User } from '../../../main/domain/auth'
+export type { PeriodSummary, Remittance } from '../../../main/domain/remittance'
 
 export const PAYMENT_METHODS = ['Cash', 'Card', 'GCash', 'Maya', 'Bank transfer'] as const
 

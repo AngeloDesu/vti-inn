@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { EndWatch } from './components/EndWatch'
+import { ring } from './lib/alerts'
+import { remitDue } from './lib/remit'
 import { Toasts } from './components/Toasts'
 import { call, type User } from './lib/api'
 import { useLoad, useNow } from './lib/hooks'
@@ -10,6 +12,7 @@ import { FoodOrder } from './pages/FoodOrder'
 import { Guests } from './pages/Guests'
 import { Housekeeping } from './pages/Housekeeping'
 import { Login } from './pages/Login'
+import { Remittance } from './pages/Remittance'
 import { Reports } from './pages/Reports'
 
 const PAGES = [
@@ -18,6 +21,7 @@ const PAGES = [
   ['guests', 'Guests'],
   ['food', 'Food orders'],
   ['housekeeping', 'Housekeeping'],
+  ['remit', 'Remittance'],
   ['reports', 'Reports'],
   ['admin', 'Admin']
 ] as const
@@ -37,6 +41,7 @@ export default function App(): React.JSX.Element {
   const [page, setPage] = useState<Page>('board')
   const [monitor, setMonitor] = useState(false)
   const [watch, setWatch] = useState({ occupied: 0, alerts: 0 })
+  const [remitTick, setRemitTick] = useState(0)
   const now = useNow(15_000)
   const [settings] = useLoad(
     () => (user ? call('catalog:settings') : Promise.resolve(undefined)),
@@ -106,16 +111,68 @@ export default function App(): React.JSX.Element {
           monitorOpen={monitor}
           onCloseMonitor={() => setMonitor(false)}
           onCounts={setWatch}
+          banner={
+            <RemitReminder
+              tick={remitTick}
+              onGo={() => setPage('remit')}
+              hidden={page === 'remit'}
+            />
+          }
         />
         {page === 'board' && <Board user={user} />}
         {page === 'bookings' && <Bookings user={user} />}
         {page === 'guests' && <Guests />}
         {page === 'food' && <FoodOrder />}
         {page === 'housekeeping' && <Housekeeping />}
+        {page === 'remit' && <Remittance onRemitted={() => setRemitTick((t) => t + 1)} />}
         {page === 'reports' && <Reports />}
         {page === 'admin' && user.role === 'admin' && <Admin user={user} />}
       </main>
       <Toasts />
+    </div>
+  )
+}
+
+const timeLabel = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
+
+/** "Time to remit" bar: shows (with one chime) once the remittance time passes, until they remit. */
+function RemitReminder({
+  tick,
+  hidden,
+  onGo
+}: {
+  tick: number
+  hidden: boolean
+  onGo: () => void
+}): React.JSX.Element | null {
+  const now = useNow(60_000)
+  const [last] = useLoad(
+    () => call('remit:list').then((l) => ({ end: l[0]?.period_end as number | undefined })),
+    [tick]
+  )
+  const [settings] = useLoad(() => call('catalog:settings'), [tick])
+  const [snoozedUntil, setSnoozedUntil] = useState(0)
+  const time = settings?.remit_time || '22:00'
+  const due = !!last && remitDue(time, now, last.end)
+
+  useEffect(() => {
+    if (due) ring('soon')
+  }, [due])
+
+  if (!due || hidden || now < snoozedUntil) return null
+  const [h, m] = time.split(':').map(Number)
+  return (
+    <div className="end-alert end-alert-soon">
+      <span>
+        It&apos;s past {timeLabel.format(new Date(2000, 0, 1, h || 22, m || 0))} — time to remit
+        today&apos;s money.
+      </span>
+      <button className="btn btn-sm" onClick={onGo}>
+        Remit now
+      </button>
+      <button className="btn btn-sm" onClick={() => setSnoozedUntil(now + 15 * 60_000)}>
+        Later
+      </button>
     </div>
   )
 }

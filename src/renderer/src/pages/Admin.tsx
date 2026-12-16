@@ -480,7 +480,8 @@ function SettingsForm({ initial }: { initial: Record<string, string> }): React.J
   const fields: [string, string][] = [
     ['inn_name', 'Inn name (shown on the statement)'],
     ['inn_address', 'Address'],
-    ['day_inclusions', 'Day-stay inclusions']
+    ['day_inclusions', 'Day-stay inclusions'],
+    ['remit_time', 'Remittance time (24-hour, e.g. 22:00)']
   ]
   const save = (e: FormEvent): void => {
     e.preventDefault()

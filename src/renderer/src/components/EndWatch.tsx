@@ -15,13 +15,16 @@ export function EndWatch({
   user,
   monitorOpen,
   onCloseMonitor,
-  onCounts
+  onCounts,
+  banner
 }: {
   user: User
   monitorOpen: boolean
   onCloseMonitor: () => void
   /** Feeds the menu badge: occupied rooms and alerts still showing. */
   onCounts: (c: { occupied: number; alerts: number }) => void
+  /** Another reminder (the remittance) shown in the same alert strip. */
+  banner?: React.ReactNode
 }): React.JSX.Element {
   const now = useNow(5_000)
   const [rooms, setRooms] = useState<BoardRoom[]>([])
@@ -60,8 +63,9 @@ export function EndWatch({
 
   return (
     <>
-      {alerts.length > 0 && (
+      {(alerts.length > 0 || banner) && (
         <div className="end-alerts" role="alert">
+          {banner}
           {alerts.map((a) => (
             <div key={a.key} className={`end-alert end-alert-${a.level}`}>
               <span>{message(a, now)}</span>

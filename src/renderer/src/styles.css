@@ -748,3 +748,6 @@ label > textarea {
   margin-top: 40px;
   text-align: center;
 }
+.end-alerts:empty {
+  display: none;
+}

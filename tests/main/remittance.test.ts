@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { addPayment } from '../../src/main/domain/billing'
+import { publicSettings, setSetting } from '../../src/main/domain/catalog'
 import {
+  deliverRemittances,
   listRemittances,
+  markReceived,
   remit,
   remittanceDetail,
-  remittanceDraft
+  remittanceDraft,
+  slipHtml
 } from '../../src/main/domain/remittance'
 import { walkIn } from '../../src/main/domain/stays'
 import { H, T0, setup } from '../helpers'
@@ -82,3 +86,85 @@ describe('remittance', () => {
     expect(() => remit(ctx.db, ctx.desk, 1.5, undefined, T0)).toThrow('Enter the cash handed over')
   })
 })
+
+describe('remittance — owner receipt, slip and email', () => {
+  function remitted(): ReturnType<typeof withStay> & { id: number } {
+    const ctx = withStay()
+    addPayment(ctx.db, ctx.desk, ctx.stayId, 25000, 'Cash', undefined, T0)
+    return { ...ctx, id: remit(ctx.db, ctx.desk, 25000, undefined, T0 + 8 * H).id }
+  }
+
+  test('waits for the owner; only an admin can mark it received, once', () => {
+    const ctx = remitted()
+    expect(listRemittances(ctx.db)[0].received_at).toBeNull()
+    expect(() => markReceived(ctx.db, ctx.desk, ctx.id, T0 + 9 * H)).toThrow('Not allowed')
+    markReceived(ctx.db, ctx.admin, ctx.id, T0 + 9 * H)
+    const [r] = listRemittances(ctx.db)
+    expect(r.received_at).toBe(T0 + 9 * H)
+    expect(r.received_by_name).toBe('admin')
+    expect(() => markReceived(ctx.db, ctx.admin, ctx.id, T0 + 10 * H)).toThrow('Already received')
+  })
+
+  test('the slip shows the amounts and escapes names', () => {
+    const ctx = remitted()
+    ctx.db.prepare("update guests set full_name = '<b>Juan</b>'").run()
+    const html = slipHtml(remittanceDetail(ctx.db, ctx.id), 'My Inn')
+    expect(html).toContain('REMITTANCE SLIP')
+    expect(html).toContain('₱250.00')
+    expect(html).toContain('&lt;b&gt;Juan&lt;/b&gt;')
+    expect(html).not.toContain('<b>Juan</b>')
+  })
+
+  test('emails each unsent remittance once; a failure is kept for the next try', async () => {
+    const ctx = remitted()
+    setEmail(ctx)
+    const sent: string[] = []
+    let fail = true
+    const send = async (m: { to: string; subject: string }): Promise<void> => {
+      if (fail) throw new Error('getaddrinfo ENOTFOUND smtp.gmail.com')
+      sent.push(`${m.to} ${m.subject}`)
+    }
+    const toPdf = async (): Promise<Buffer> => Buffer.from('%PDF')
+
+    await deliverRemittances(ctx.db, send, toPdf, T0 + 9 * H)
+    expect(listRemittances(ctx.db)[0].email_error).toContain('ENOTFOUND')
+    expect(sent).toEqual([])
+
+    fail = false
+    await deliverRemittances(ctx.db, send, toPdf, T0 + 10 * H)
+    await deliverRemittances(ctx.db, send, toPdf, T0 + 11 * H)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatch(/^owner@example\.com Remittance/)
+    const [r] = listRemittances(ctx.db)
+    expect(r.emailed_at).toBe(T0 + 10 * H)
+    expect(r.email_error).toBeNull()
+  })
+
+  test('without email settings nothing is sent and the reason is shown', async () => {
+    const ctx = remitted()
+    let calls = 0
+    await deliverRemittances(
+      ctx.db,
+      async () => void calls++,
+      async () => Buffer.from(''),
+      T0 + 9 * H
+    )
+    expect(calls).toBe(0)
+    expect(listRemittances(ctx.db)[0].email_error).toBe('Email is not set up')
+  })
+
+  test('the email password is never handed to the screens', () => {
+    const ctx = remitted()
+    setEmail(ctx)
+    const s = publicSettings(ctx.db)
+    expect(s.smtp_pass).toBeUndefined()
+    expect(s.smtp_pass_set).toBe('1')
+    expect(s.smtp_user).toBe('inn@gmail.com')
+  })
+})
+
+function setEmail(ctx: ReturnType<typeof setup>): void {
+  setSetting(ctx.db, ctx.admin, 'owner_email', 'owner@example.com')
+  setSetting(ctx.db, ctx.admin, 'smtp_user', 'inn@gmail.com')
+  setSetting(ctx.db, ctx.admin, 'smtp_pass', 'abcd efgh ijkl mnop')
+}

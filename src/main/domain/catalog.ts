@@ -158,6 +158,12 @@ export const getSettings = (db: Db): Record<string, string> =>
     )
   )
 
+/** Settings for the screens: the email password never leaves the main process, only whether it is set. */
+export function publicSettings(db: Db): Record<string, string> {
+  const { smtp_pass, ...rest } = getSettings(db)
+  return { ...rest, smtp_pass_set: smtp_pass ? '1' : '' }
+}
+
 export function setSetting(db: Db, user: User, key: string, value: string): void {
   requireRole(user, 'admin')
   db.prepare(

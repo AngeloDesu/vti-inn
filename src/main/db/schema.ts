@@ -107,6 +107,15 @@ create table remittances (
 insert or ignore into settings (key, value) values ('remit_time', '22:00');
 `
 
+// V3: the owner confirms receipt in the app, and each remittance is emailed to the owner as a PDF.
+const V3 = `
+alter table remittances add column received_at integer;
+alter table remittances add column received_by integer references users(id);
+alter table remittances add column emailed_at integer;
+alter table remittances add column email_error text;
+insert or ignore into settings (key, value) values ('owner_email', ''), ('smtp_user', ''), ('smtp_pass', '');
+`
+
 export function migrate(db: Database.Database): void {
   const version = db.pragma('user_version', { simple: true }) as number
   if (version < 1) {
@@ -119,6 +128,12 @@ export function migrate(db: Database.Database): void {
     db.transaction(() => {
       db.exec(V2)
       db.pragma('user_version = 2')
+    })()
+  }
+  if (version < 3) {
+    db.transaction(() => {
+      db.exec(V3)
+      db.pragma('user_version = 3')
     })()
   }
 }

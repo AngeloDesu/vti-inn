@@ -3,7 +3,10 @@ import { join } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { openDb } from './db/open'
+import nodemailer from 'nodemailer'
 import { dailyBackup } from './domain/backup'
+import { getSettings } from './domain/catalog'
+import { deliverRemittances, type MailMessage } from './domain/remittance'
 import { registerHandlers } from './ipc'
 
 let win: BrowserWindow | null = null
@@ -57,9 +60,36 @@ if (!app.requestSingleInstanceLock()) {
 
     const runBackup = (): void =>
       void dailyBackup(db, backupDir).catch((e) => console.error('daily backup failed', e))
+    // Renders the remittance slip to PDF in a hidden window with scripts off.
+    const toPdf = async (html: string): Promise<Buffer> => {
+      const w = new BrowserWindow({
+        show: false,
+        webPreferences: { javascript: false, sandbox: true }
+      })
+      try {
+        await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+        return await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+      } finally {
+        w.destroy()
+      }
+    }
+    // shortcut: Gmail only (an app password), add host/port settings if another provider is needed
+    const sendMail = async (m: MailMessage): Promise<void> => {
+      const s = getSettings(db)
+      await nodemailer
+        .createTransport({ service: 'gmail', auth: { user: s.smtp_user, pass: s.smtp_pass } })
+        .sendMail(m)
+    }
+    const retryEmail = (): void =>
+      void deliverRemittances(db, sendMail, toPdf, Date.now()).catch((e) =>
+        console.error('remittance email failed', e)
+      )
+
     runBackup()
     // The inn is 24/7 and the app may never be closed: check hourly, writes at most once a day.
-    const timer = setInterval(runBackup, 60 * 60 * 1000)
+    // Unsent remittance emails (no internet, say) are retried on the same beat.
+    const timer = setInterval(() => (runBackup(), retryEmail()), 60 * 60 * 1000)
+    setTimeout(retryEmail, 30_000)
 
     registerHandlers(ipcMain, db, {
       now: () => Date.now(),
@@ -79,6 +109,8 @@ if (!app.requestSingleInstanceLock()) {
         })
         return r.canceled ? null : r.filePaths[0]
       },
+      toPdf,
+      sendMail,
       attention: () => {
         if (!win || win.isFocused()) return
         win.flashFrame(true)

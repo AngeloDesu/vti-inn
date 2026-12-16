@@ -471,7 +471,85 @@ function Users({ me }: { me: User }): React.JSX.Element {
 function Settings(): React.JSX.Element | null {
   const [settings] = useLoad(() => call('catalog:settings'))
   if (!settings) return null
-  return <SettingsForm initial={settings} />
+  return (
+    <>
+      <SettingsForm initial={settings} />
+      <EmailSettings initial={settings} />
+    </>
+  )
+}
+
+/** Where remittance slips are emailed, and the Gmail account that sends them. */
+function EmailSettings({ initial }: { initial: Record<string, string> }): React.JSX.Element {
+  const [owner, setOwner] = useState(initial.owner_email ?? '')
+  const [sender, setSender] = useState(initial.smtp_user ?? '')
+  const [pass, setPass] = useState('')
+  const [busy, run] = useBusy()
+  const save = (): Promise<void> =>
+    (async () => {
+      await call('catalog:setSetting', 'owner_email', owner.trim())
+      await call('catalog:setSetting', 'smtp_user', sender.trim())
+      // blank keeps the saved password: the screens are never given it back
+      if (pass) await call('catalog:setSetting', 'smtp_pass', pass.replace(/\s+/g, ''))
+      setPass('')
+    })()
+  return (
+    <form
+      className="card"
+      style={{ maxWidth: 640, display: 'grid', gap: 12 }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        run(async () => {
+          await save()
+          alert('Email settings saved.')
+        })
+      }}
+    >
+      <h2>Remittance email</h2>
+      <p className="muted">
+        Each remittance is also emailed to the owner as a PDF. It is sent from a Gmail account using
+        a Gmail <b>app password</b> (Google Account → Security → 2-Step Verification → App
+        passwords), not the normal password.
+      </p>
+      <label>
+        Owner&apos;s email (receives the slips)
+        <input type="email" value={owner} onChange={(e) => setOwner(e.target.value)} />
+      </label>
+      <label>
+        Send from (Gmail address)
+        <input type="email" value={sender} onChange={(e) => setSender(e.target.value)} />
+      </label>
+      <label>
+        Gmail app password
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          placeholder={initial.smtp_pass_set ? 'Saved — leave blank to keep' : '16 letters'}
+        />
+      </label>
+      <div className="actions">
+        <button className="btn btn-primary" disabled={busy}>
+          Save email settings
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await save()
+              await call('remit:testEmail')
+              alert(`Test email sent to ${owner}. Check the inbox (and spam).`)
+            })
+          }
+        >
+          Save and send test email
+        </button>
+      </div>
+    </form>
+  )
 }
 
 function SettingsForm({ initial }: { initial: Record<string, string> }): React.JSX.Element {

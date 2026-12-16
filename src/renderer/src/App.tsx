@@ -43,6 +43,11 @@ export default function App(): React.JSX.Element {
   const [watch, setWatch] = useState({ occupied: 0, alerts: 0 })
   const [remitTick, setRemitTick] = useState(0)
   const now = useNow(15_000)
+  const [remits] = useLoad(
+    () => (user ? call('remit:list') : Promise.resolve(undefined)),
+    [user, remitTick, Math.floor(now / 60_000)]
+  )
+  const waiting = remits?.filter((r) => !r.received_at).length ?? 0
   const [settings] = useLoad(
     () => (user ? call('catalog:settings') : Promise.resolve(undefined)),
     [user]
@@ -79,6 +84,11 @@ export default function App(): React.JSX.Element {
             aria-current={page === id}
           >
             {label}
+            {id === 'remit' && user.role === 'admin' && waiting > 0 && (
+              <span className="nav-badge nav-badge-alert" title={`${waiting} waiting for you`}>
+                {waiting}
+              </span>
+            )}
           </button>
         ))}
         <div className="nav-sep" />
@@ -113,6 +123,7 @@ export default function App(): React.JSX.Element {
           onCounts={setWatch}
           banner={
             <RemitReminder
+              lastEnd={remits && { end: remits[0]?.period_end }}
               tick={remitTick}
               onGo={() => setPage('remit')}
               hidden={page === 'remit'}
@@ -124,7 +135,9 @@ export default function App(): React.JSX.Element {
         {page === 'guests' && <Guests />}
         {page === 'food' && <FoodOrder />}
         {page === 'housekeeping' && <Housekeeping />}
-        {page === 'remit' && <Remittance onRemitted={() => setRemitTick((t) => t + 1)} />}
+        {page === 'remit' && (
+          <Remittance user={user} onChanged={() => setRemitTick((t) => t + 1)} />
+        )}
         {page === 'reports' && <Reports />}
         {page === 'admin' && user.role === 'admin' && <Admin user={user} />}
       </main>
@@ -137,19 +150,18 @@ const timeLabel = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2
 
 /** "Time to remit" bar: shows (with one chime) once the remittance time passes, until they remit. */
 function RemitReminder({
+  lastEnd: last,
   tick,
   hidden,
   onGo
 }: {
+  /** undefined while loading; `end` is undefined before the first remittance */
+  lastEnd: { end: number | undefined } | undefined
   tick: number
   hidden: boolean
   onGo: () => void
 }): React.JSX.Element | null {
   const now = useNow(60_000)
-  const [last] = useLoad(
-    () => call('remit:list').then((l) => ({ end: l[0]?.period_end as number | undefined })),
-    [tick]
-  )
   const [settings] = useLoad(() => call('catalog:settings'), [tick])
   const [snoozedUntil, setSnoozedUntil] = useState(0)
   const time = settings?.remit_time || '22:00'

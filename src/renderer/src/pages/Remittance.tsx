@@ -1,20 +1,23 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
-import { call, type PeriodSummary, type Remittance as Row } from '../lib/api'
+import { Modal } from '../components/Modal'
+import { call, toast, type PeriodSummary, type Remittance as Row, type User } from '../lib/api'
 import { fmtTime, parsePesos, peso } from '../lib/format'
 import { useBusy, useLoad, useNow } from '../lib/hooks'
 
-type Printed = { remittance: Row; summary: PeriodSummary }
-
-/** End-of-day turnover of the day's money to the owner, with a signed slip. */
-export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JSX.Element {
+/** End-of-day turnover of the day's money to the owner: saved, emailed as a PDF, confirmed by the owner. */
+export function Remittance({
+  user,
+  onChanged
+}: {
+  user: User
+  onChanged: () => void
+}): React.JSX.Element {
   const now = useNow(60_000)
   const [draft, reloadDraft] = useLoad(() => call('remit:draft'), [now])
-  const [history, reloadHistory] = useLoad(() => call('remit:list'))
-  const [settings] = useLoad(() => call('catalog:settings'))
+  const [history, reloadHistory] = useLoad(() => call('remit:list'), [now])
   const [cash, setCash] = useState('')
   const [notes, setNotes] = useState('')
-  const [printing, setPrinting] = useState<Printed | null>(null)
+  const [viewing, setViewing] = useState<number | null>(null)
   const [busy, run] = useBusy()
 
   let counted: number | null = null
@@ -25,27 +28,23 @@ export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JS
     cashError = (e as Error).message
   }
   const diff = draft && counted !== null ? counted - draft.cashExpected : null
-
-  const print = (p: Printed): void => {
-    setPrinting(p)
-    // let React put the slip in the page before the print dialog snapshots it
-    setTimeout(() => window.print(), 50)
-  }
+  const refresh = (): void => (reloadDraft(), reloadHistory(), onChanged())
 
   const submit = (): void => {
     if (!draft || counted === null) return
     if (!confirm(`Remit ${peso(counted)} cash to the owner and close this period?`)) return
     run(async () => {
-      const remittance = await call('remit:save', counted, notes || undefined)
-      const detail = await call('remit:detail', remittance.id)
+      await call('remit:save', counted, notes || undefined)
       setCash('')
       setNotes('')
-      reloadDraft()
-      reloadHistory()
-      onRemitted()
-      print(detail)
+      refresh()
+      toast('Remitted. The owner can now see it, and it is being emailed.')
+      // the email goes out in the background; show its result once it has had time to send
+      setTimeout(reloadHistory, 15_000)
     })
   }
+
+  const viewed = history?.find((r) => r.id === viewing)
 
   return (
     <section>
@@ -123,7 +122,7 @@ export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JS
               disabled={busy || counted === null}
               onClick={submit}
             >
-              Remit and print slip
+              Remit
             </button>
           </div>
 
@@ -146,10 +145,11 @@ export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JS
               <tr>
                 <th>Remitted</th>
                 <th>By</th>
-                <th className="num">Total collected</th>
                 <th className="num">Cash expected</th>
-                <th className="num">Cash handed over</th>
+                <th className="num">Handed over</th>
                 <th className="num">Over / short</th>
+                <th>Owner</th>
+                <th>Email</th>
                 <th />
               </tr>
             </thead>
@@ -158,16 +158,22 @@ export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JS
                 <tr key={r.id}>
                   <td>{fmtTime(r.period_end)}</td>
                   <td>{r.staff ?? '—'}</td>
-                  <td className="num">{peso(r.total)}</td>
                   <td className="num">{peso(r.cash_expected)}</td>
                   <td className="num">{peso(r.cash_remitted)}</td>
                   <td className="num">{overShort(r.cash_remitted - r.cash_expected)}</td>
+                  <td>
+                    {r.received_at ? (
+                      <span className="remit-ok">Received</span>
+                    ) : (
+                      <span className="remit-wait">Waiting</span>
+                    )}
+                  </td>
+                  <td>
+                    <EmailStatus r={r} />
+                  </td>
                   <td className="num">
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => call('remit:detail', r.id).then(print, () => {})}
-                    >
-                      Print slip
+                    <button className="btn btn-sm" onClick={() => setViewing(r.id)}>
+                      View
                     </button>
                   </td>
                 </tr>
@@ -177,12 +183,101 @@ export function Remittance({ onRemitted }: { onRemitted: () => void }): React.JS
         )}
       </div>
 
-      {printing && settings && <Slip {...printing} innName={settings.inn_name} />}
+      {viewed && (
+        <SlipView
+          r={viewed}
+          isAdmin={user.role === 'admin'}
+          onClose={() => setViewing(null)}
+          onChanged={refresh}
+        />
+      )}
     </section>
   )
 }
 
 const overShort = (d: number): string => (d === 0 ? '—' : d > 0 ? `+${peso(d)}` : `−${peso(-d)}`)
+
+function EmailStatus({ r }: { r: Row }): React.JSX.Element {
+  if (r.emailed_at) return <span className="remit-ok">Sent</span>
+  if (r.email_error)
+    return (
+      <span className="remit-off" title={r.email_error}>
+        Not sent
+      </span>
+    )
+  return <span className="muted">Sending…</span>
+}
+
+/** The slip as the owner sees it, with PDF download, receipt and email retry. */
+function SlipView({
+  r,
+  isAdmin,
+  onClose,
+  onChanged
+}: {
+  r: Row
+  isAdmin: boolean
+  onClose: () => void
+  onChanged: () => void
+}): React.JSX.Element {
+  const [html, reloadHtml] = useLoad(() => call('remit:slip', r.id), [r.id])
+  const [busy, run] = useBusy()
+  const act = (fn: () => Promise<unknown>): void =>
+    void run(async () => {
+      await fn()
+      reloadHtml()
+      onChanged()
+    })
+
+  return (
+    <Modal title={`Remittance — ${fmtTime(r.period_end)}`} onClose={onClose} wide>
+      {/* sandboxed: the slip is plain HTML and gets no scripts */}
+      <iframe className="slip-frame" sandbox="" srcDoc={html ?? ''} title="Remittance slip" />
+      {!r.emailed_at && r.email_error && (
+        <p className="form-error">Email not sent: {r.email_error}</p>
+      )}
+      <div className="actions">
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            act(async () => {
+              const file = await call('remit:savePdf', r.id)
+              if (file) toast(`Saved to ${file}`)
+            })
+          }
+        >
+          Download PDF
+        </button>
+        {isAdmin && !r.received_at && (
+          <button
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() =>
+              confirm('Confirm you received this cash?') && act(() => call('remit:receive', r.id))
+            }
+          >
+            Mark received
+          </button>
+        )}
+        {!r.emailed_at && (
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => act(() => call('remit:retryEmail'))}
+          >
+            Try email again
+          </button>
+        )}
+        {r.received_at && (
+          <span className="muted">
+            Received by {r.received_by_name} · {fmtTime(r.received_at)}
+          </span>
+        )}
+      </div>
+    </Modal>
+  )
+}
 
 function PaymentTable({ summary }: { summary: PeriodSummary }): React.JSX.Element {
   return (
@@ -210,74 +305,5 @@ function PaymentTable({ summary }: { summary: PeriodSummary }): React.JSX.Elemen
         ))}
       </tbody>
     </table>
-  )
-}
-
-/** Printable remittance slip. Hidden on screen; shown only when printing. */
-function Slip({
-  remittance: r,
-  summary,
-  innName
-}: Printed & { innName: string }): React.JSX.Element {
-  return createPortal(
-    <div className="print-area">
-      <h2>{innName}</h2>
-      <h3 style={{ marginTop: 14 }}>REMITTANCE SLIP</h3>
-      <p>
-        Period: {r.period_start ? fmtTime(r.period_start) : 'first payment'} –{' '}
-        {fmtTime(r.period_end)}
-        <br />
-        Prepared by: {r.staff ?? '—'}
-      </p>
-      <table>
-        <tbody>
-          {summary.byMethod.map((m) => (
-            <tr key={m.method}>
-              <td>
-                {m.method} ({m.count})
-              </td>
-              <td className="num">{peso(m.amount)}</td>
-            </tr>
-          ))}
-          <tr className="totals">
-            <td>Total collected</td>
-            <td className="num">{peso(r.total)}</td>
-          </tr>
-          <tr>
-            <td>Cash expected</td>
-            <td className="num">{peso(r.cash_expected)}</td>
-          </tr>
-          <tr className="totals">
-            <td>Cash handed over</td>
-            <td className="num">{peso(r.cash_remitted)}</td>
-          </tr>
-          <tr>
-            <td>Over / short</td>
-            <td className="num">{overShort(r.cash_remitted - r.cash_expected)}</td>
-          </tr>
-        </tbody>
-      </table>
-      {r.notes && <p>Notes: {r.notes}</p>}
-      {summary.payments.length > 0 && <PaymentTable summary={summary} />}
-      <div className="slip-signs">
-        <div>
-          Turned over by
-          <br />
-          <br />
-          ______________________
-          <br />
-          Front desk
-        </div>
-        <div>
-          Received by
-          <br />
-          <br />
-          ______________________
-          <br />
-          Owner
-        </div>
-      </div>
-    </div>,
-    document.body
   )
 }

@@ -27,7 +27,16 @@ import * as catalog from './domain/catalog'
 import { guestHistory, searchGuests, upsertGuest, type GuestInput } from './domain/guests'
 import type { StayType } from './domain/pricing'
 import * as reports from './domain/reports'
-import { listRemittances, remit, remittanceDetail, remittanceDraft } from './domain/remittance'
+import {
+  deliverRemittances,
+  listRemittances,
+  markReceived,
+  remit,
+  remittanceDetail,
+  remittanceDraft,
+  slipHtml,
+  type MailMessage
+} from './domain/remittance'
 import * as stays from './domain/stays'
 
 export type IpcDeps = {
@@ -40,6 +49,10 @@ export type IpcDeps = {
   restart: () => void
   /** Flash the taskbar button when the window is not in front (end-of-stay alerts). */
   attention?: () => void
+  /** Render a page (the remittance slip) to PDF. */
+  toPdf?: (html: string) => Promise<Buffer>
+  /** Send an email with the owner's mail settings. */
+  sendMail?: (m: MailMessage) => Promise<void>
 }
 
 // The handler map's inferred type is the renderer's API contract (see Handlers below).
@@ -55,6 +68,12 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     requireRole(u, 'admin')
     return u
   }
+  const slip = (id: number): string =>
+    slipHtml(remittanceDetail(db, id), catalog.getSettings(db).inn_name || 'Inn')
+  const deliver = (): Promise<void> =>
+    deps.sendMail && deps.toPdf
+      ? deliverRemittances(db, deps.sendMail, deps.toPdf, deps.now())
+      : Promise.resolve()
 
   return {
     'auth:needsFirstAdmin': () => needsFirstAdmin(db),
@@ -85,8 +104,37 @@ export function createHandlers(db: Db, deps: IpcDeps) {
 
     'board:get': () => (me(), getBoard(db, deps.now())),
     'remit:draft': () => (me(), remittanceDraft(db, deps.now())),
-    'remit:save': (cashRemitted: number, notes?: string) =>
-      remit(db, me(), cashRemitted, notes, deps.now()),
+    'remit:save': (cashRemitted: number, notes?: string) => {
+      const r = remit(db, me(), cashRemitted, notes, deps.now())
+      void deliver() // email in the background; a failure is recorded and retried hourly
+      return r
+    },
+    'remit:receive': (id: number) => markReceived(db, me(), id, deps.now()),
+    'remit:slip': (id: number) => (me(), slip(id)),
+    'remit:savePdf': async (id: number) => {
+      me()
+      if (!deps.toPdf) throw new Error('PDF is not available')
+      const r = remittanceDetail(db, id).remittance
+      const day = new Date(r.period_end).toISOString().slice(0, 10)
+      const file = await deps.pickSavePath(`remittance-${day}.pdf`, 'pdf')
+      if (file) writeFileSync(file, await deps.toPdf(slip(id)))
+      return file
+    },
+    'remit:retryEmail': async () => (me(), await deliver()),
+    'remit:testEmail': async () => {
+      admin()
+      const s = catalog.getSettings(db)
+      if (!deps.sendMail) throw new Error('Email is not available')
+      if (!s.owner_email || !s.smtp_user || !s.smtp_pass)
+        throw new Error('Fill in all three email fields first')
+      await deps.sendMail({
+        to: s.owner_email,
+        from: s.smtp_user,
+        subject: 'Inn Desk test email',
+        html: '<p>Email from Inn Desk is working. Remittance slips will arrive like this.</p>',
+        attachments: []
+      })
+    },
     'remit:list': () => (me(), listRemittances(db)),
     'remit:detail': (id: number) => (me(), remittanceDetail(db, id)),
     'app:attention': () => (me(), deps.attention?.()),
@@ -146,7 +194,7 @@ export function createHandlers(db: Db, deps: IpcDeps) {
     'catalog:menu': () => (me(), catalog.listMenu(db)),
     'catalog:upsertMenuItem': (m: Parameters<typeof catalog.upsertMenuItem>[2]) =>
       catalog.upsertMenuItem(db, me(), m),
-    'catalog:settings': () => (me(), catalog.getSettings(db)),
+    'catalog:settings': () => (me(), catalog.publicSettings(db)),
     'catalog:setSetting': (key: string, value: string) => catalog.setSetting(db, me(), key, value),
 
     'reports:arrivalsDepartures': (dayStart: number) => (

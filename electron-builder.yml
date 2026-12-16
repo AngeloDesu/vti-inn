@@ -1,5 +1,5 @@
 appId: com.inndesk.app
-productName: Inn Desk
+productName: VTI Inn Desk
 directories:
   buildResources: build
 files:

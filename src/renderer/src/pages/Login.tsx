@@ -43,7 +43,7 @@ export function Login({
       }}
     >
       <form className="auth-card" onSubmit={submit}>
-        <h1>Inn Desk</h1>
+        <h1>VTI Inn Desk</h1>
         <p className="muted">
           {firstRun ? 'Welcome! Create the owner account to get started.' : 'Sign in to continue.'}
         </p>

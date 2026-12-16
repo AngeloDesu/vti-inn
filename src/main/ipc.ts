@@ -130,8 +130,8 @@ export function createHandlers(db: Db, deps: IpcDeps) {
       await deps.sendMail({
         to: s.owner_email,
         from: s.smtp_user,
-        subject: 'Inn Desk test email',
-        html: '<p>Email from Inn Desk is working. Remittance slips will arrive like this.</p>',
+        subject: 'VTI Inn Desk test email',
+        html: '<p>Email from VTI Inn Desk is working. Remittance slips will arrive like this.</p>',
         attachments: []
       })
     },

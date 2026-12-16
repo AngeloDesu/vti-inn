@@ -75,7 +75,7 @@ export default function App(): React.JSX.Element {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
-        <div className="brand">{settings?.inn_name || 'Inn Desk'}</div>
+        <div className="brand">{settings?.inn_name || 'VTI Inn Desk'}</div>
         {visible.map(([id, label]) => (
           <button
             key={id}

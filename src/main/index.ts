@@ -9,6 +9,11 @@ import { getSettings } from './domain/catalog'
 import { deliverRemittances, type MailMessage } from './domain/remittance'
 import { registerHandlers } from './ipc'
 
+// The data folder stays %APPDATA%\inn-desk whatever the product is called, so renaming the app
+// never strands the database. (--user-data-dir still wins, for test copies.)
+if (!app.commandLine.hasSwitch('user-data-dir'))
+  app.setPath('userData', join(app.getPath('appData'), 'inn-desk'))
+
 let win: BrowserWindow | null = null
 
 function createWindow(): void {
@@ -19,7 +24,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     autoHideMenuBar: true,
-    title: 'Inn Desk',
+    title: 'VTI Inn Desk',
     icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

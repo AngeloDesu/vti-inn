@@ -11,7 +11,7 @@ describe('room board', () => {
   test('available by default, sorted numerically', () => {
     const ctx = setup()
     const board = getBoard(ctx.db, T0)
-    expect(board).toHaveLength(27)
+    expect(board).toHaveLength(26)
     expect(board.map((r) => r.number).slice(8, 11)).toEqual(['9', '10', '11'])
     expect(board.every((r) => r.status === 'available')).toBe(true)
   })
@@ -122,7 +122,7 @@ describe('room board', () => {
 
   test('inactive rooms are hidden', () => {
     const ctx = setup()
-    ctx.db.prepare('update rooms set active = 0 where id = ?').run(ctx.room('27'))
-    expect(getBoard(ctx.db, T0)).toHaveLength(26)
+    ctx.db.prepare('update rooms set active = 0 where id = ?').run(ctx.room('26'))
+    expect(getBoard(ctx.db, T0)).toHaveLength(25)
   })
 })

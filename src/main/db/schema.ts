@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { applyGroupLayout } from './seed'
 
 // Money columns are integer centavos; time columns are epoch milliseconds.
 const V1 = `
@@ -134,6 +135,12 @@ export function migrate(db: Database.Database): void {
     db.transaction(() => {
       db.exec(V3)
       db.pragma('user_version = 3')
+    })()
+  }
+  if (version < 4) {
+    db.transaction(() => {
+      applyGroupLayout(db)
+      db.pragma('user_version = 4')
     })()
   }
 }

@@ -101,8 +101,9 @@ describe('stays', () => {
 
   test('group room without rates cannot be booked', () => {
     const { db, desk, guestId, room } = setup()
+    db.prepare("update room_types set rate_day = null where name = '20 pax'").run()
     expect(() =>
-      createStay(db, desk, { guestId, roomId: room('24'), stayType: 'day', startAt: T0, length: 1 })
+      createStay(db, desk, { guestId, roomId: room('26'), stayType: 'day', startAt: T0, length: 1 })
     ).toThrow('Rate not set for this room type')
   })
 
@@ -185,6 +186,7 @@ describe('quote and list', () => {
     const { quoteForRoom } = await import('../../src/main/domain/stays')
     const { db, room } = setup()
     expect(quoteForRoom(db, room('10'), 'day', 1).basePrice).toBe(130000)
+    db.prepare("update room_types set rate_3h = null where name = '6 pax'").run()
     expect(() => quoteForRoom(db, room('5'), 'short', 3)).toThrow('Rate not set for this room type')
   })
 

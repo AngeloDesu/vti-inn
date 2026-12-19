@@ -57,7 +57,8 @@ describe('ipc', () => {
   })
 
   test('domain errors pass through; data comes back', async () => {
-    const { call } = harness()
+    const { call, db } = harness()
+    db.prepare("update room_types set rate_day = null where name = '10 pax'").run()
     await call('auth:createFirstAdmin', 'owner', 'password1')
     const g = await call('guests:upsert', { full_name: 'Ana' })
     const room24 = ((await call('board:get')).data as { roomId: number; number: string }[]).find(
@@ -74,6 +75,6 @@ describe('ipc', () => {
       ok: false,
       error: 'Rate not set for this room type'
     })
-    expect((await call('board:get')).data).toHaveLength(27)
+    expect((await call('board:get')).data).toHaveLength(26)
   })
 })

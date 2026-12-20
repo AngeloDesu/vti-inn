@@ -6,6 +6,8 @@ files:
   - '!**/.vscode/*'
   - '!src/*'
   - '!{tests,docs,.superpowers,.claude}/**'
+  # build outputs and source images (Vite already bundles what the app uses)
+  - '!{release,dist,roomrates,assets}/**'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!vitest.config.*'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'

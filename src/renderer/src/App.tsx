@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import logo from './assets/logo.png'
 import { EndWatch } from './components/EndWatch'
 import { ring } from './lib/alerts'
 import { remitDue } from './lib/remit'
@@ -75,7 +76,13 @@ export default function App(): React.JSX.Element {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
-        <div className="brand">{settings?.inn_name || 'VTI Inn Desk'}</div>
+        <div className="brand">
+          <img src={logo} alt="" />
+          <div>
+            VTI Inn Desk
+            {settings?.inn_name && <div className="brand-sub">{settings.inn_name}</div>}
+          </div>
+        </div>
         {visible.map(([id, label]) => (
           <button
             key={id}

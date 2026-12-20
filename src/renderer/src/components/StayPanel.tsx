@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { call, type BoardRoom, type User } from '../lib/api'
 import { fmtLeft, fmtTime, peso } from '../lib/format'
 import { useBusy, useLoad, useNow } from '../lib/hooks'
-import { STATUS_LABEL } from '../lib/status'
+import { roomLook } from '../lib/status'
 import { Checkout } from '../pages/Checkout'
 import { FoodOrderForm } from '../pages/FoodOrder'
 import { Modal } from './Modal'
@@ -10,14 +10,16 @@ import { StayForm } from './StayForm'
 
 type Sub = 'walkin' | 'book' | 'bill' | 'food' | null
 
-/** Everything the front desk can do with one room, opened from the room board. */
+/** Everything the front desk can do with one room: docked beside the room board, or a pop-up from the room monitor. */
 export function StayPanel({
   room,
+  docked,
   user,
   onClose,
   onChanged
 }: {
   room: BoardRoom
+  docked?: boolean
   user: User
   onClose: () => void
   onChanged: () => void
@@ -47,7 +49,8 @@ export function StayPanel({
   const finished = (): void => {
     setSub(null)
     onChanged()
-    onClose()
+    // docked beside the board, stay on the room so the next step (extend, clean) is right there
+    if (!docked) onClose()
   }
 
   const s = room.status
@@ -55,26 +58,26 @@ export function StayPanel({
   const ext = bill?.stay.extension_rate ?? 0
   const activeAddons = (addons ?? []).filter((a) => a.active)
 
-  if (sub === 'walkin' || sub === 'book')
-    return (
+  const overlay =
+    sub === 'walkin' || sub === 'book' ? (
       <StayForm mode={sub} roomId={room.roomId} onCancel={() => setSub(null)} onDone={finished} />
-    )
-  if (sub === 'bill' && stayId)
-    return <Checkout stayId={stayId} user={user} onClose={done} onDone={finished} />
-  if (sub === 'food' && stayId)
-    return (
+    ) : sub === 'bill' && stayId ? (
+      <Checkout stayId={stayId} user={user} onClose={done} onDone={finished} />
+    ) : sub === 'food' && stayId ? (
       <FoodOrderForm
         stayId={stayId}
         title={`Food order — Room ${room.number}`}
         onClose={() => setSub(null)}
         onDone={done}
       />
-    )
+    ) : null
+  if (overlay && !docked) return overlay
+  const { look, label } = roomLook(room)
 
-  return (
-    <Modal title={`Room ${room.number} · ${room.typeName}`} onClose={onClose}>
+  const body = (
+    <>
       <p>
-        <span className={`dot dot-${s}`} /> <b>{STATUS_LABEL[s]}</b>
+        <span className={`chip chip-${look}`}>{label}</span>
       </p>
       {room.stay && bill && (
         <dl className="kv">
@@ -157,7 +160,7 @@ export function StayPanel({
       {inHouse && stayId && (
         <>
           <h3>Extend</h3>
-          <div className="actions" style={{ marginTop: 0 }}>
+          <div className="actions actions-3" style={{ marginTop: 0 }}>
             {[1, 2, 3].map((h) => (
               <button
                 key={h}
@@ -221,6 +224,27 @@ export function StayPanel({
           </button>
         </div>
       )}
-    </Modal>
+    </>
+  )
+  if (!docked)
+    return (
+      <Modal title={`Room ${room.number} · ${room.typeName}`} onClose={onClose}>
+        {body}
+      </Modal>
+    )
+  return (
+    <>
+      <aside className="side-panel" aria-label={`Room ${room.number}`}>
+        <header className="side-panel-head">
+          <h2>Room {room.number}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </header>
+        <p className="muted side-panel-type">{room.typeName}</p>
+        {body}
+      </aside>
+      {overlay}
+    </>
   )
 }
